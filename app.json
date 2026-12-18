@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "NOVERDUE",
+    "slug": "my-beauty",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#000000"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#000000"
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "net.noverdue.app"
+    },
+    "plugins": [
+      "expo-image-picker"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "bbacc2f4-2924-45a9-91d6-c0df13b7b013"
+      }
+    }
+  }
+}
