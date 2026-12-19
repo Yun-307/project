@@ -2,6 +2,7 @@
   "expo": {
     "name": "NOVERDUE",
     "slug": "my-beauty",
+    "scheme": ["noverdue", "net.noverdue.app"],
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
@@ -21,12 +22,14 @@
       "package": "net.noverdue.app"
     },
     "plugins": [
-      "expo-image-picker"
+      "expo-image-picker",
+      "expo-web-browser"
     ],
     "extra": {
       "eas": {
-        "projectId": "bbacc2f4-2924-45a9-91d6-c0df13b7b013"
+        "projectId": "3ee0b9f2-6d9d-4e8d-b8e5-97fb288d9576"
       }
-    }
+    },
+    "owner": "yun307"
   }
 }

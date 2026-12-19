@@ -16,6 +16,10 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import * as WebBrowser from 'expo-web-browser';
+WebBrowser.maybeCompleteAuthSession();
+import * as Google from 'expo-auth-session/providers/google';
+import * as AuthSession from 'expo-auth-session';
 import { Ionicons } from '@expo/vector-icons';
 
 import {
@@ -131,6 +135,46 @@ export default function App() {
   const [auth, setAuth] = useState({
     logged: false, isReg: false, name: '', email: '', pass: '', api: 'https://noverdue-api.onrender.com', showApi: false
   });
+
+  const [googleReq, googleRes, promptGoogleAsync] = Google.useAuthRequest({
+  androidClientId: '109303327543-q55r57elj9hlr30g8u9bffjdq4nv3fj8.apps.googleusercontent.com',
+  // 若之後要測 iOS 或網頁版再把這兩行取消註解
+  // iosClientId: '109303327543-1p0rp2cib7322k7k19dcpi6lm6o6696t.apps.googleusercontent.com',
+  // webClientId: '109303327543-1p0rp2cib7322k7k19dcpi6lm6o6696t.apps.googleusercontent.com',
+});
+
+  useEffect(() => {
+    if (googleReq?.redirectUri) {
+      console.log('我的 Expo 導向網址是：', googleReq.redirectUri);
+    }
+  }, [googleReq]);
+
+  useEffect(() => {
+    if (googleRes?.type === 'success') {
+      const accessToken = googleRes.authentication?.accessToken;
+      if (accessToken) fetchGoogleUserInfo(accessToken);
+    }
+  }, [googleRes]);
+
+  const fetchGoogleUserInfo = async (token: string) => {
+    try {
+      const res = await fetch('https://www.googleapis.com/userinfo/v2/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const user = await res.json();
+      if (user.email) {
+        setAuth(a => ({
+          ...a,
+          logged: true,
+          email: user.email,
+          name: user.name || user.email.split('@')[0],
+        }));
+        syncBackend('/api/sync', user.email, products, false);
+      }
+    } catch {
+      Alert.alert('登入失敗', '無法取得 Google 帳號資料，請稍後再試');
+    }
+  };
 
   const checked = lastCheckInDate === getTodayStr();
   const getStorage = () => require('@react-native-async-storage/async-storage').default;
@@ -654,7 +698,7 @@ export default function App() {
                     <TextInput value={auth.pass} onChangeText={v => setAuth({ ...auth, pass: v })} placeholder="密碼（至少 4 碼）" placeholderTextColor={HEISEI.colors.textMuted} secureTextEntry style={s.input} />
                     <CandyButton tone="melon" label={auth.isReg ? '註冊並登入' : '登入帳號'} style={{ marginTop: 14 }} onPress={() => handleLogin()} />
                     <CandyButton tone="cream" label="透過 Apple 帳號繼續" style={{ marginTop: 12, marginBottom: 8 }} onPress={() => handleLogin('Apple')} />
-                    <CandyButton tone="pink" label="透過 Google 帳號繼續" onPress={() => handleLogin('Google')} />
+                    <CandyButton tone="pink" label="透過 Google 帳號繼續" disabled={!googleReq} onPress={() => promptGoogleAsync()} />
                     <Pressable onPress={() => setAuth({ ...auth, isReg: !auth.isReg })} style={{ marginTop: 18, alignItems: 'center' }}>
                       <Text style={s.sub}>{auth.isReg ? '已經有帳號了？立即登入' : '還沒有帳號嗎？註冊新帳號'}</Text>
                     </Pressable>
