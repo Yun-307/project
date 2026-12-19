@@ -97,6 +97,13 @@ const PlusButton = ({ onPress }: { onPress: () => void }) => (
   </Pressable>
 );
 
+const getStorage = () => require('@react-native-async-storage/async-storage').default;
+
+const getStorageKey = (logged: boolean, email: string) =>
+  logged && email ? `NOVERDUE_DATA_${email.toLowerCase().trim()}` : 'NOVERDUE_DATA_GUEST';
+
+const DEFAULT_COLLECTIONS = ['全部', '日常必備', '底妝精選', '晚間修護'];
+
 export default function App() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
@@ -138,23 +145,70 @@ export default function App() {
 
   const [googleReq, googleRes, promptGoogleAsync] = Google.useAuthRequest({
   androidClientId: '109303327543-q55r57elj9hlr30g8u9bffjdq4nv3fj8.apps.googleusercontent.com',
-  // 若之後要測 iOS 或網頁版再把這兩行取消註解
-  // iosClientId: '109303327543-1p0rp2cib7322k7k19dcpi6lm6o6696t.apps.googleusercontent.com',
-  // webClientId: '109303327543-1p0rp2cib7322k7k19dcpi6lm6o6696t.apps.googleusercontent.com',
-});
-
+  redirectUri: AuthSession.makeRedirectUri({
+    scheme: 'net.noverdue.app',
+  }),
+  });
   useEffect(() => {
-    if (googleReq?.redirectUri) {
-      console.log('我的 Expo 導向網址是：', googleReq.redirectUri);
-    }
-  }, [googleReq]);
-
-  useEffect(() => {
-    if (googleRes?.type === 'success') {
-      const accessToken = googleRes.authentication?.accessToken;
-      if (accessToken) fetchGoogleUserInfo(accessToken);
-    }
+  if (googleRes?.type === 'success') {
+    const accessToken = googleRes.authentication?.accessToken;
+    if (accessToken) fetchGoogleUserInfo(accessToken);
+  }
   }, [googleRes]);
+  const storageKey = getStorageKey(auth.logged, auth.email);
+
+  // 1. 重置畫面資料的輔助函式
+  const resetUserData = () => {
+    setProducts([]);
+    setCollections(DEFAULT_COLLECTIONS);
+    setCategories(DEFAULT_CATEGORIES);
+    setBonus(0);
+    setLastCheckInDate('');
+    setLikedPostIds([]);
+  };
+
+// 2. 啟動或切換帳號（登入／登出）時，重新讀取對應帳號的本機資料
+  useEffect(() => {
+    let active = true;
+    setIsLoaded(false);
+
+    (async () => {
+      try {
+        const raw = await getStorage().getItem(storageKey);
+        if (!active) return;
+
+        if (!raw) {
+          resetUserData();
+          // 只有未登入且還沒看過引導時，才自動彈出新手引導
+          if (!auth.logged && !hasSeenOnboarding) setShowOnboarding(true);
+          return;
+        }
+
+        const d = JSON.parse(raw);
+        setProducts(Array.isArray(d.products) ? d.products : []);
+        setCollections(Array.isArray(d.collections) ? d.collections : DEFAULT_COLLECTIONS);
+        setCategories(Array.isArray(d.categories) && d.categories.length ? d.categories : DEFAULT_CATEGORIES);
+        setBonus(typeof d.bonus === 'number' ? d.bonus : 0);
+        setLastCheckInDate(typeof d.lastCheckInDate === 'string' ? d.lastCheckInDate : '');
+        setLikedPostIds(Array.isArray(d.likedPostIds) ? d.likedPostIds : []);
+        if (d.hasSeenOnboarding) setHasSeenOnboarding(true);
+      } catch {
+        if (active) resetUserData();
+      } finally {
+        if (active) setIsLoaded(true);
+      }
+    })();
+
+    return () => { active = false; };
+  }, [storageKey]);
+
+  // 3. 寫入時也存進對應帳號的 storageKey（要放在第 2 個的「下面」獨立出來）
+  useEffect(() => {
+    if (!isLoaded) return;
+    getStorage().setItem(storageKey, JSON.stringify({
+      products, collections, categories, bonus, lastCheckInDate, likedPostIds, hasSeenOnboarding
+    })).catch(() => {});
+  }, [isLoaded, storageKey, products, collections, categories, bonus, lastCheckInDate, likedPostIds, hasSeenOnboarding]);
 
   const fetchGoogleUserInfo = async (token: string) => {
     try {
@@ -169,15 +223,29 @@ export default function App() {
           email: user.email,
           name: user.name || user.email.split('@')[0],
         }));
-        syncBackend('/api/sync', user.email, products, false);
+        loadFromBackend(user.email); // 改為從後端讀取
       }
     } catch {
       Alert.alert('登入失敗', '無法取得 Google 帳號資料，請稍後再試');
     }
   };
 
+  const loadFromBackend = async (targetEmail: string) => {
+  try {
+    const res = await fetch(
+      `${auth.api.replace(/\/$/, '')}/api/products?email=${encodeURIComponent(targetEmail.trim())}`
+    );
+    const d = await res.json();
+    if (d.success && Array.isArray(d.products)) {
+      setProducts(d.products);
+    }
+  } catch {
+    // 若後端尚未開通讀取 API，則靜默使用該帳號的本機快取
+  }
+};
+
   const checked = lastCheckInDate === getTodayStr();
-  const getStorage = () => require('@react-native-async-storage/async-storage').default;
+  
 
   // 左右滑動切換子分頁手勢（強化手勢攔截）
   const tabRef = useRef(tab);
@@ -216,34 +284,6 @@ export default function App() {
     })
   ).current;
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const raw = await getStorage().getItem('NOVERDUE_DATA');
-        if (!raw) return setShowOnboarding(true);
-        const d = JSON.parse(raw);
-        if (Array.isArray(d.products)) setProducts(d.products);
-        if (Array.isArray(d.collections)) setCollections(d.collections);
-        if (Array.isArray(d.categories) && d.categories.length) setCategories(d.categories);
-        if (typeof d.bonus === 'number') setBonus(d.bonus);
-        if (typeof d.lastCheckInDate === 'string') setLastCheckInDate(d.lastCheckInDate);
-        if (Array.isArray(d.likedPostIds)) setLikedPostIds(d.likedPostIds);
-        if (d.hasSeenOnboarding) setHasSeenOnboarding(true);
-        else setShowOnboarding(true);
-      } catch {
-        setShowOnboarding(true);
-      } finally {
-        setIsLoaded(true); // 讀取完成後才開放寫入
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (!isLoaded) return; // 尚未讀取完畢前不覆蓋舊資料
-    getStorage().setItem('NOVERDUE_DATA', JSON.stringify({
-      products, collections, categories, bonus, lastCheckInDate, likedPostIds, hasSeenOnboarding
-    })).catch(() => {});
-  }, [isLoaded, products, collections, categories, bonus, lastCheckInDate, likedPostIds, hasSeenOnboarding]);
 
   const postSheet = (body: object) =>
     fetch(COMMUNITY_API_URL, {
@@ -346,7 +386,7 @@ export default function App() {
       return Alert.alert('帳號或密碼格式錯誤', '請輸入有效 Email 與至少 4 碼密碼');
     }
     setAuth(a => ({ ...a, logged: true, email: mail, name: a.name.trim() || mail.split('@')[0] }));
-    syncBackend('/api/sync', mail, products, false);
+    loadFromBackend(mail); // 改為從後端讀取
   };
 
   const saveProduct = () => {
