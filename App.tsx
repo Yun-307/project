@@ -110,7 +110,11 @@ export default function App() {
   const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORIES);
   const [collections, setCollections] = useState<string[]>(['全部', '日常必備', '底妝精選', '晚間修護']);
   const [tab, setTab] = useState<Tab>('dashboard');
-  const [sub, setSub] = useState<{ prod: 'all' | 'using' | 'finished'; stat: 'badges' | 'charts'; rec: 'mine' | 'community' }>({
+  const [sub, setSub] = useState<{
+    prod: 'all' | 'using' | 'finished' | 'liked';
+    stat: 'badges' | 'charts';
+    rec: 'mine' | 'community';
+  }>({
     prod: 'all', stat: 'badges', rec: 'mine'
   });
 
@@ -264,7 +268,7 @@ export default function App() {
         setSub(prev => {
           const cur = tabRef.current;
           if (cur === 'products') {
-            const list: ('all' | 'using' | 'finished')[] = ['all', 'using', 'finished'];
+            const list: ('all' | 'using' | 'finished' | 'liked')[] = ['all', 'using', 'finished', 'liked'];
             const next = Math.max(0, Math.min(list.length - 1, list.indexOf(prev.prod) + dir));
             return { ...prev, prod: list[next] };
           }
@@ -400,6 +404,29 @@ export default function App() {
     setEditingId(null);
   };
 
+  const handleDeleteCategory = (cat: string) => {
+    if (categories.length <= 1) {
+      return Alert.alert('無法刪除', '至少需要保留一個分類喔！');
+    }
+    const count = products.filter(p => p.category === cat).length;
+    const msg = count > 0
+      ? `「${cat}」目前還有 ${count} 件商品。刪除分類後，商品仍會保留在化妝櫃的「全部」清單中，確定要刪除嗎？`
+      : `確定要刪除「${cat}」分類嗎？`;
+
+    Alert.alert('刪除分類', msg, [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '刪除',
+        style: 'destructive',
+        onPress: () => {
+          setCategories(prev => prev.filter(c => c !== cat));
+          setCollections(prev => prev.filter(c => c !== cat));
+          if (activeCat === cat) setActiveCat('全部');
+        }
+      }
+    ]);
+  };
+
   const capturePhoto = async (mode: 'camera' | 'library') => {
     try {
       const perm = mode === 'camera'
@@ -441,7 +468,7 @@ export default function App() {
   const lvTitle = ['哈密瓜汽水兔', '四葉草幸運兔', '粉彩星星兔', '平成美妝女王'][Math.min(lv - 1, 3)];
 
   const visibleProducts = products.filter(p =>
-    (sub.prod === 'all' || p.status === sub.prod) &&
+    (sub.prod === 'all' || (sub.prod === 'liked' ? Boolean(p.liked) : p.status === sub.prod)) &&
     (activeCat === '全部' || p.category === activeCat) &&
     (!search || `${p.brand}${p.name}${p.category}`.toLowerCase().includes(search.toLowerCase()))
   );
@@ -465,7 +492,7 @@ export default function App() {
               {tab === 'dashboard' && <Text style={s.homeTitle}>首頁</Text>}
               {tab === 'products' && (
                 <FlatTabs
-                  items={[['all', '全部'], ['using', '使用中'], ['finished', '已空瓶']]}
+                  items={[['all', '全部'], ['using', '使用中'], ['finished', '已空瓶'], ['liked', '最愛']]}
                   current={sub.prod}
                   onChange={prod => setSub(v => ({ ...v, prod }))}
                 />
@@ -530,7 +557,7 @@ export default function App() {
                     <View style={s.secRow}>
                       <Text style={s.secTitle}>✦ 我的分類</Text>
                       <Pressable onPress={() => { setNewCol(''); setModal('addCat'); }} style={s.addCatPill}>
-                        <Text style={s.pillTxt}>+ 新增分類</Text>
+                        <Text style={s.pillTxt}>編輯</Text>
                       </Pressable>
                     </View>
 
@@ -541,6 +568,8 @@ export default function App() {
                           <Pressable
                             key={cat}
                             onPress={() => setActiveCat(prev => (prev === cat ? '全部' : cat))}
+                            onLongPress={() => handleDeleteCategory(cat)}
+                            delayLongPress={350}
                             style={[{ width: '31.6%' }, isSelected && { transform: [{ translateY: -2 }] }]}
                           >
                             <PixelBox innerStyle={[s.catFill, { backgroundColor: isSelected ? HEISEI.colors.cream : TONE_BG[CAT_TONES[idx % CAT_TONES.length]] }]}>
@@ -903,17 +932,55 @@ export default function App() {
             </ScrollView>
           </SheetModal>
 
-          {/* 彈窗 C：新增分類 */}
-          <CenterModal visible={modal === 'addCat'} onClose={() => setModal('none')} title="新增商品分類" rightLabel="取消">
-            <TextInput value={newCol} onChangeText={setNewCol} placeholder="輸入分類名稱（例如：香氛、防曬）" placeholderTextColor={HEISEI.colors.textMuted} style={[s.input, { marginVertical: 14 }]} />
-            <CandyButton tone="melon" label="確認新增" onPress={() => {
-              const t = newCol.trim();
-              if (!t) return;
-              if (!categories.includes(t)) setCategories([...categories, t]);
-              if (!collections.includes(t)) setCollections([...collections, t]);
-              setActiveCat(t);
-              setModal('none');
-            }} />
+          {/* 彈窗 C：編輯分類（新增 / 刪除） */}
+          <CenterModal visible={modal === 'addCat'} onClose={() => setModal('none')} title="編輯商品分類" rightLabel="完成">
+            {/* 新增區 */}
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, marginBottom: 14, alignItems: 'center' }}>
+              <TextInput
+                value={newCol}
+                onChangeText={setNewCol}
+                placeholder="輸入新分類名稱（如：香氛）"
+                placeholderTextColor={HEISEI.colors.textMuted}
+                style={[s.input, { flex: 1, paddingVertical: 10 }]}
+              />
+              <CandyButton
+                small
+                tone="melon"
+                label="新增"
+                onPress={() => {
+                  const t = newCol.trim();
+                  if (!t) return;
+                  if (categories.includes(t)) {
+                    return Alert.alert('提示', `已經有「${t}」這個分類囉！`);
+                  }
+                  setCategories(prev => [...prev, t]);
+                  setCollections(prev => (prev.includes(t) ? prev : [...prev, t]));
+                  setNewCol('');
+                }}
+              />
+            </View>
+
+            {/* 刪除區（現有分類清單） */}
+            <Text style={[s.sub, { marginBottom: 8 }]}>現有分類（點擊右側即可刪除）</Text>
+            <ScrollView style={{ maxHeight: 240 }}>
+              {categories.map(cat => {
+                const count = products.filter(p => p.category === cat).length;
+                return (
+                  <View key={cat} style={s.editCatRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.title}>{cat}</Text>
+                      <Text style={s.sub}>{count} 件商品</Text>
+                    </View>
+                    <Pressable
+                      onPress={() => handleDeleteCategory(cat)}
+                      style={s.delCatBtn}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={HEISEI.colors.danger} />
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </ScrollView>
           </CenterModal>
 
           {/* 彈窗 D：30天內到期提醒 */}
@@ -1095,5 +1162,25 @@ const s = StyleSheet.create({
   poemTitle: { fontSize: 15, fontWeight: '800', color: '#4B5B63', textAlign: 'center', marginBottom: 4 },
   poemTxt: { fontSize: 12, textAlign: 'center', lineHeight: 19, color: '#5D8D9C', fontWeight: '600' },
   paperCloseBtn: { width: '100%', paddingVertical: 12, borderRadius: 18, borderWidth: 2, borderColor: '#FFF', backgroundColor: '#F6AE72', alignItems: 'center', ...HEISEI.shadow },
-  paperCloseTxt: { fontSize: 14, fontWeight: '800', color: '#FFF' }
+  paperCloseTxt: { fontSize: 14, fontWeight: '800', color: '#FFF' },
+  editCatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(255, 253, 247, 0.85)',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: HEISEI.colors.border,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    marginBottom: 8
+  },
+  delCatBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(246, 180, 200, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center'
+  }
 });
