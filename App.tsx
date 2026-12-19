@@ -129,7 +129,7 @@ export default function App() {
   const [commForm, setCommForm] = useState(blankReview());
 
   const [auth, setAuth] = useState({
-    logged: false, isReg: false, name: '', email: '', pass: '', api: 'http://192.168.1.100:3000', showApi: false
+    logged: false, isReg: false, name: '', email: '', pass: '', api: 'https://noverdue-api.onrender.com', showApi: false
   });
 
   const checked = lastCheckInDate === getTodayStr();
@@ -698,7 +698,7 @@ export default function App() {
                           <Text style={i === 4 ? s.sub : s.txt}>{label}</Text>
                         </Pressable>
                       ))}
-                      {auth.showApi && <TextInput value={auth.api} onChangeText={v => setAuth({ ...auth, api: v })} placeholder="http://192.168.1.100:3000" placeholderTextColor={HEISEI.colors.textMuted} autoCapitalize="none" style={[s.input, { marginTop: 8 }]} />}
+                      {auth.showApi && <TextInput value={auth.api} onChangeText={v => setAuth({ ...auth, api: v })} placeholder="https://noverdue-api.onrender.com" placeholderTextColor={HEISEI.colors.textMuted} autoCapitalize="none" style={[s.input, { marginTop: 8 }]} />}
                       <Pressable style={[s.aiRow, { borderBottomWidth: 0 }]} onPress={() => setAuth({ ...auth, logged: false })}>
                         <Text style={{ color: HEISEI.colors.danger, fontSize: 13, fontWeight: '800' }}>登出帳號</Text>
                       </Pressable>
