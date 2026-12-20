@@ -1423,7 +1423,7 @@ export default function App() {
                     tone="melon"
                     label="空瓶 +30EXP"
                     onPress={() => {
-                      setProducts((v) =>
+                      updateProductsWithSync((v) =>
                         v.map((x) => (x.id === detail.id ? { ...x, status: 'finished' } : x))
                       );
                       handleCloseDetail();
@@ -1435,7 +1435,7 @@ export default function App() {
                     tone="pink"
                     label="刪除"
                     onPress={() => {
-                      setProducts((v) => v.filter((x) => x.id !== detail.id));
+                      updateProductsWithSync((v) => v.filter((x) => x.id !== detail.id));
                       handleCloseDetail();
                       showToast('已刪除商品');
                     }}
@@ -1475,7 +1475,7 @@ export default function App() {
               style={{ marginTop: 14 }}
               onPress={() => {
                 if (reviewTarget) {
-                  setProducts((v) =>
+                  updateProductsWithSync((v) =>
                     v.map((p) =>
                       p.id === reviewTarget.id
                         ? { ...p, rating: localReview.rating, review: localReview.text }
