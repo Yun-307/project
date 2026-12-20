@@ -58,10 +58,11 @@ export const ProfileScreen: React.FC<Props> = ({
   unlockedCount,
   lv,
   lvTitle,
-  googleDisabled, // <-- 補上這行
-  onGoogleLogin,  // <-- 補上這行
+  googleDisabled,
+  onGoogleLogin,
 }) => {
   const [showWifiPass, setShowWifiPass] = useState(false);
+
   return (
     <>
       {/* 智慧收納盒 Wi-Fi 獨立設定區（登入前後皆可設定） */}

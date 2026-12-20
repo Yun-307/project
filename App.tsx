@@ -148,7 +148,7 @@ export default function App() {
   const [collections, setCollections] = useState<string[]>(['全部', '日常必備', '底妝精選', '晚間修護']);
   const [tab, setTab] = useState<Tab>('dashboard');
   const [sub, setSub] = useState<{
-    prod: 'all' | 'using' | 'finished';
+    prod: 'all' | 'using' | 'finished' | 'liked';
     stat: 'badges' | 'charts';
     rec: 'mine' | 'community';
   }>({ prod: 'all', stat: 'badges', rec: 'mine' });
@@ -323,7 +323,7 @@ export default function App() {
         setSub((prev) => {
           const cur = tabRef.current;
           if (cur === 'products') {
-            const list: ('all' | 'using' | 'finished')[] = ['all', 'using', 'finished'];
+            const list: ('all' | 'using' | 'finished' | 'liked')[] = ['all', 'using', 'finished', 'liked']; // <-- 補上 'liked'
             return { ...prev, prod: list[Math.max(0, Math.min(list.length - 1, list.indexOf(prev.prod) + dir))] };
           }
           if (cur === 'stats') {
@@ -340,7 +340,7 @@ export default function App() {
     })
   ).current;
 
-// 讀取對應帳號的本機資料（登入、登出切換帳號時自動重讀）
+  // 讀取對應帳號的本機資料（登入、登出切換帳號時自動重讀）
   useEffect(() => {
     let active = true;
     setIsLoaded(false);
@@ -718,7 +718,7 @@ export default function App() {
               {tab === 'dashboard' && <Text style={s.homeTitle}>首頁</Text>}
               {tab === 'products' && (
                 <FlatTabs
-                  items={[['all', '全部'], ['using', '使用中'], ['finished', '已空瓶']]}
+                  items={[['all', '全部'], ['using', '使用中'], ['finished', '已空瓶'], ['liked', '最愛']]} // <-- 補上這項
                   current={sub.prod}
                   onChange={(prod) => setSub((v) => ({ ...v, prod }))}
                 />

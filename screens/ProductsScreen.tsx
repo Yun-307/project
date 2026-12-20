@@ -1,15 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Alert,
-  Image,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { getDaysLeft, HEISEI, Product } from '../theme';
@@ -31,7 +21,7 @@ const isInCategory = (p: AppProduct, cat: string) =>
   cat === '全部' || p.category === cat || (Array.isArray(p.collections) && p.collections.includes(cat));
 
 type Props = {
-  subProd: 'all' | 'using' | 'finished';
+  subProd: 'all' | 'using' | 'finished' | 'liked';
   products: AppProduct[];
   categories: string[];
   activeCat: string;
@@ -95,10 +85,9 @@ export const ProductsScreen: React.FC<Props> = ({
     return manageProducts.filter((p) => isInCategory(p, catEditDetailName));
   }, [manageProducts, catEditDetailName]);
 
-  const visibleProducts = products.filter(
-    (p) =>
-      (subProd === 'all' || p.status === subProd) &&
-      isInCategory(p, activeCat) &&
+  const visibleProducts = products.filter((p) =>
+    (subProd === 'all' || (subProd === 'liked' ? Boolean(p.liked) : p.status === subProd)) &&
+    (activeCat === '全部' || p.category === activeCat) &&
       (!search || `${p.brand}${p.name}${p.category}`.toLowerCase().includes(search.toLowerCase()))
   );
 
