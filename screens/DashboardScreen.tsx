@@ -12,6 +12,7 @@ type Props = {
   exp: number;
   checked: boolean;
   pendingCount: number;
+  showExpiryDot?: boolean;
   using: AppProduct[];
   finishedCount: number;
   avg: string;
@@ -30,6 +31,7 @@ export const DashboardScreen: React.FC<Props> = ({
   exp,
   checked,
   pendingCount,
+  showExpiryDot = false,
   using,
   finishedCount,
   avg,
@@ -64,6 +66,7 @@ export const DashboardScreen: React.FC<Props> = ({
       <View style={s.grid}>
         {cards.map(([k, v, t, onTap]) => {
           const isExpiryAlert = k === '30天到期' && Number(v) > 0;
+          const showDot = isExpiryAlert && showExpiryDot;
           return (
             <Pressable
               key={k}
@@ -76,9 +79,9 @@ export const DashboardScreen: React.FC<Props> = ({
               <PastelCard tone={t} style={[s.statBox, { width: '100%' }]}>
                 <View style={s.row}>
                   <Text style={s.sub}>{k}</Text>
-                  {isExpiryAlert && <View style={s.alertDot} />}
+                  {showDot && <View style={s.alertDot} />}
                 </View>
-                <Text style={[s.num, isExpiryAlert && { color: HEISEI.colors.danger }]}>{v}</Text>
+                <Text style={[s.num, showDot && { color: HEISEI.colors.danger }]}>{v}</Text>
               </PastelCard>
             </Pressable>
           );

@@ -211,11 +211,15 @@ export const NavGlyph = ({ id, active }: { id: Tab; active: boolean }) => {
   return <Ionicons name={iconMap[id]} size={25} color={color} />;
 };
 
-// 10. 柔影搜尋列
+// 10. 柔影搜尋列（已補上 onFocus / onBlur 支援熱門搜尋展開）
 export const SearchPill = ({
-  value, onChangeText, placeholder
+  value, onChangeText, placeholder, onFocus, onBlur
 }: {
-  value: string; onChangeText: (t: string) => void; placeholder: string;
+  value: string;
+  onChangeText: (t: string) => void;
+  placeholder: string;
+  onFocus?: () => void;
+  onBlur?: () => void;
 }) => (
   <View style={[ui.searchPill, HEISEI.shadow]}>
     <Ionicons name="search-outline" size={17} color={HEISEI.colors.textMuted} />
@@ -224,6 +228,8 @@ export const SearchPill = ({
       onChangeText={onChangeText}
       placeholder={placeholder}
       placeholderTextColor="#A89888"
+      onFocus={onFocus}
+      onBlur={onBlur}
       style={ui.searchInput}
     />
     {!!value && (

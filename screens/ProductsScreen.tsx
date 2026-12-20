@@ -1,5 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { getDaysLeft, HEISEI, Product } from '../theme';
@@ -85,11 +95,12 @@ export const ProductsScreen: React.FC<Props> = ({
     return manageProducts.filter((p) => isInCategory(p, catEditDetailName));
   }, [manageProducts, catEditDetailName]);
 
-  const visibleProducts = products.filter((p) =>
+  const visibleProducts = products.filter(
+  (p) =>
     (subProd === 'all' || (subProd === 'liked' ? Boolean(p.liked) : p.status === subProd)) &&
-    (activeCat === '全部' || p.category === activeCat) &&
-      (!search || `${p.brand}${p.name}${p.category}`.toLowerCase().includes(search.toLowerCase()))
-  );
+    isInCategory(p, activeCat) &&
+    (!search || `${p.brand}${p.name}${p.category}`.toLowerCase().includes(search.toLowerCase()))
+);
 
   const closeManagePage = () => {
     setShowManagePage(false);
@@ -351,7 +362,7 @@ export const ProductsScreen: React.FC<Props> = ({
                     <View
                       style={[
                         s.prodInitialBox,
-                        { backgroundColor: p.tone === '冷色調' ? HEISEI.colors.lilac : HEISEI.colors.melon },
+                        { backgroundColor: HEISEI.colors.melon },
                       ]}
                     >
                       <Text style={s.title}>{p.brand.slice(0, 2).toUpperCase() || 'HR'}</Text>

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ImageSourcePropType, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { getDaysLeft, getTodayStr, HEISEI, Product, Tone, TONE_BG } from '../theme';
 import { AnimalKind, OraclePaperModal, PastelCard } from '../components/HeiseiUI';
 import EggBadgeButton from '../components/EggBadgeButton';
@@ -15,6 +15,17 @@ export type BadgeItem = {
   tone: Tone;
   isUnlocked: boolean;
   progress: number;
+};
+
+const BADGE_IMAGES: Record<string, ImageSourcePropType> = {
+  初入美妝: require('../assets/badges/cat1.png'),
+  底妝研究員: require('../assets/badges/cat2.png'),
+  唇彩控: require('../assets/badges/cat3.png'),
+  腮紅收藏家: require('../assets/badges/cat4.png'),
+  眼妝玩家: require('../assets/badges/cat5.png'),
+  心得編輯: require('../assets/badges/cat6.png'),
+  整理達人: require('../assets/badges/cat7.png'),
+  美妝典藏家: require('../assets/badges/cat8.png'),
 };
 
 const CAT_BAR_COLORS = [
@@ -42,7 +53,7 @@ const ProductRowCard = ({ p, onPress }: { p: AppProduct; onPress: (p: AppProduct
       <View style={{ flex: 1 }}>
         <Text style={s.sub}>{p.brand} / {p.zone}</Text>
         <Text style={s.title}>{p.name}</Text>
-        <Text style={s.sub}>{p.category} / {p.tone} · 已用 {p.useCount || 0} 次</Text>
+        <Text style={s.sub}>{p.category} · 已用 {p.useCount || 0} 次</Text>
       </View>
       <View style={[s.statusPill, getDaysLeft(p.expiry) <= 30 && { backgroundColor: HEISEI.colors.pink }]}>
         <Text style={s.pillTxt}>{p.expiry || '無期限'}</Text>
@@ -148,29 +159,36 @@ export const StatsScreen: React.FC<Props> = ({
     <>
       {subStat === 'badges' ? (
         <View style={s.grid}>
-          {badges.map((b) => (
-            <Pressable
-              key={b.name}
-              onPress={() => setSelectedBadge(b)}
-              style={({ pressed }) => [
-                s.badgeSlot,
-                pressed && { transform: [{ scale: 0.94 }] },
-              ]}
-            >
-              <EggBadgeButton
-                size={b.isUnlocked ? 92 : 80}
-                isOpen={b.isUnlocked}
-                dim={!b.isUnlocked}
-                accentColor={TONE_BG[b.tone] || '#FFFDF8'}
-              />
-              <Text
-                style={[s.pillTxt, { marginTop: 6, opacity: b.isUnlocked ? 1 : 0.5 }]}
-                numberOfLines={1}
+          {badges.map((b) => {
+            const catImg = BADGE_IMAGES[b.name];
+            return (
+              <Pressable
+                key={b.name}
+                onPress={() => setSelectedBadge(b)}
+                style={({ pressed }) => [
+                  s.badgeSlot,
+                  pressed && { transform: [{ scale: 0.94 }] },
+                ]}
               >
-                {b.name}
-              </Text>
-            </Pressable>
-          ))}
+                {b.isUnlocked && catImg ? (
+                  <Image source={catImg} style={s.catBadgeImg} resizeMode="contain" />
+                ) : (
+                  <EggBadgeButton
+                    size={80}
+                    isOpen={false}
+                    dim
+                    accentColor={TONE_BG[b.tone] || '#FFFDF8'}
+                  />
+                )}
+                <Text
+                  style={[s.pillTxt, { marginTop: 6, opacity: b.isUnlocked ? 1 : 0.5 }]}
+                  numberOfLines={1}
+                >
+                  {b.name}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
       ) : (
         <>
@@ -374,12 +392,20 @@ export const StatsScreen: React.FC<Props> = ({
           tagTone={selectedBadge.isUnlocked ? 'green' : 'blue'}
         >
           <View style={{ alignItems: 'center', marginVertical: 10 }}>
-            <EggBadgeButton
-              size={140}
-              isOpen={selectedBadge.isUnlocked}
-              dim={!selectedBadge.isUnlocked}
-              accentColor={TONE_BG[selectedBadge.tone] || '#FFFDF8'}
-            />
+            {selectedBadge.isUnlocked && BADGE_IMAGES[selectedBadge.name] ? (
+              <Image
+                source={BADGE_IMAGES[selectedBadge.name]}
+                style={s.catBadgeImgLarge}
+                resizeMode="contain"
+              />
+            ) : (
+              <EggBadgeButton
+                size={140}
+                isOpen={false}
+                dim
+                accentColor={TONE_BG[selectedBadge.tone] || '#FFFDF8'}
+              />
+            )}
           </View>
           <View style={s.poemBox}>
             <Text style={s.poemTitle}>{selectedBadge.name}</Text>
@@ -416,6 +442,8 @@ const s = StyleSheet.create({
   secTitle: { fontSize: 16, fontWeight: '600', color: HEISEI.colors.text, letterSpacing: 0.3 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginBottom: 16 },
   badgeSlot: { width: '31.5%', minHeight: 96, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
+  catBadgeImg: { width: 92, height: 92 },
+  catBadgeImgLarge: { width: 140, height: 140 },
   box: { padding: 18, marginBottom: 14 },
   barTrack: { height: 6, backgroundColor: '#EDE5D8', borderRadius: 3, overflow: 'hidden', marginTop: 10 },
   barFill: { height: '100%', backgroundColor: HEISEI.colors.ink, borderRadius: 3 },

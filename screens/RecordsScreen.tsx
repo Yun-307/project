@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,10 +25,12 @@ import { CandyButton, PastelCard, SearchPill, SheetModal } from '../components/H
 
 type AppProduct = Product & { useCount?: number };
 
+const stripPersonaSuffix = (p?: string) => (p || '混肌').replace(/代表/g, '');
+
 const blankReview = (productId = '') => ({
   productId,
   anonName: '',
-  persona: '混肌代表',
+  persona: '混肌',
   rating: 5,
   tags: [] as string[],
   text: '',
@@ -79,11 +82,46 @@ export const RecordsScreen: React.FC<Props> = ({
 }) => {
   const [myReviewSearch, setMyReviewSearch] = useState('');
   const [commSearch, setCommSearch] = useState('');
+  const [commSearchFocused, setCommSearchFocused] = useState(false);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [commCat, setCommCat] = useState('全部');
+  const [commPersona, setCommPersona] = useState('全部');
+  const [showFilterModal, setShowFilterModal] = useState(false);
   const [commSubmitting, setCommSubmitting] = useState(false);
   const [showCommModal, setShowCommModal] = useState(false);
   const [editingPost, setEditingPost] = useState<CommunityPost | null>(null);
   const [commForm, setCommForm] = useState(blankReview());
+
+  // 元件卸載時清除搜尋框失焦定時器，避免記憶體洩漏
+  useEffect(() => {
+    return () => {
+      if (blurTimerRef.current) {
+        clearTimeout(blurTimerRef.current);
+        blurTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleSearchFocus = () => {
+    if (blurTimerRef.current) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+    setCommSearchFocused(true);
+  };
+
+  const handleSearchBlur = () => {
+    blurTimerRef.current = setTimeout(() => {
+      setCommSearchFocused(false);
+    }, 150);
+  };
+
+  const personaFilterOptions = useMemo(() => {
+    const cleaned = PERSONA_OPTIONS.map((p) => stripPersonaSuffix(p));
+    return ['全部', ...Array.from(new Set(cleaned))];
+  }, []);
+
+  const hasActiveFilter = commCat !== '全部' || commPersona !== '全部';
 
   const postSheet = (body: object) =>
     fetch(COMMUNITY_API_URL, {
@@ -117,14 +155,18 @@ export const RecordsScreen: React.FC<Props> = ({
   );
 
   const visiblePosts = posts.filter((p) => {
-    const q = commSearch.trim().toLowerCase();
-    return (
-      (commCat === '全部' || p.category === commCat) &&
-      (!q ||
-        `${p.brand} ${p.name} ${p.category} ${p.anonName} ${p.persona} ${p.tags.join(' ')} ${p.text}`
-          .toLowerCase()
-          .includes(q))
-    );
+  const q = commSearch.trim().toLowerCase();
+  const cleanedPersona = stripPersonaSuffix(p.persona);
+  const safeTags = Array.isArray(p.tags) ? p.tags.join(' ') : '';
+
+  return (
+    (commCat === '全部' || p.category === commCat) &&
+    (commPersona === '全部' || cleanedPersona === commPersona) &&
+    (!q ||
+      `${p.brand || ''} ${p.name || ''} ${p.category || ''} ${p.anonName || ''} ${cleanedPersona} ${safeTags} ${p.text || ''}`
+        .toLowerCase()
+        .includes(q))
+  );
   });
 
   // 從現有社群貼文自動統計「熱門搜尋」（最多顯示前 6 個）
@@ -137,8 +179,11 @@ export const RecordsScreen: React.FC<Props> = ({
     };
 
     posts.forEach((p) => {
+      if (!p) return;
       addCount(p.brand);
-      p.tags?.forEach((t) => addCount(t));
+      if (Array.isArray(p.tags)) {
+        p.tags.forEach((t) => addCount(t));
+      }
     });
 
     const sorted = Object.entries(counts)
@@ -146,10 +191,7 @@ export const RecordsScreen: React.FC<Props> = ({
       .slice(0, 6)
       .map(([word]) => word);
 
-    // 如果雲端還沒有貼文，先顯示預設熱門詞
-    return sorted.length > 0
-      ? sorted
-      : ['口紅', '持妝', '不卡粉', '防曬', '保濕', '霧面'];
+    return sorted.length > 0 ? sorted : ['口紅', '持妝', '不卡粉', '防曬', '保濕', '霧面'];
   }, [posts]);
 
   const openCommunityForm = () => {
@@ -169,7 +211,7 @@ export const RecordsScreen: React.FC<Props> = ({
     setCommForm({
       productId: '',
       anonName: post.anonName === '匿名美妝控' ? '' : post.anonName || '',
-      persona: post.persona || '混肌代表',
+      persona: stripPersonaSuffix(post.persona),
       rating: post.rating || 5,
       tags: Array.isArray(post.tags) ? post.tags : [],
       text: post.text || '',
@@ -184,7 +226,7 @@ export const RecordsScreen: React.FC<Props> = ({
       setCommSubmitting(true);
       const updatedFields = {
         anonName: commForm.anonName.trim() || '匿名美妝控',
-        persona: commForm.persona,
+        persona: stripPersonaSuffix(commForm.persona),
         rating: commForm.rating,
         tags: commForm.tags,
         text: commForm.text.trim(),
@@ -218,7 +260,7 @@ export const RecordsScreen: React.FC<Props> = ({
     const payload = {
       id: Date.now().toString(),
       anonName: commForm.anonName.trim() || '匿名美妝控',
-      persona: commForm.persona,
+      persona: stripPersonaSuffix(commForm.persona),
       brand: targetProd.brand,
       name: targetProd.name,
       category: targetProd.category,
@@ -410,50 +452,77 @@ export const RecordsScreen: React.FC<Props> = ({
         </>
       ) : (
         <>
-          <SearchPill
-            value={commSearch}
-            onChangeText={setCommSearch}
-            placeholder="搜尋品牌、品名、標籤或心得..."
-          />
+          {/* 搜尋列 + 右側純圖示篩選按鈕 */}
+          <View style={s.searchRow}>
+            <View style={{ flex: 1 }}>
+              <SearchPill
+                value={commSearch}
+                onChangeText={setCommSearch}
+                placeholder="搜尋品牌、品名、標籤或心得..."
+                onFocus={handleSearchFocus}
+                onBlur={handleSearchBlur}
+              />
+            </View>
+            <Pressable
+              onPress={() => {
+                setCommSearchFocused(false);
+                Keyboard.dismiss();
+                setShowFilterModal(true);
+              }}
+              style={[s.filterIconBtn, hasActiveFilter && s.filterIconBtnActive]}
+              accessibilityLabel="篩選條件"
+            >
+              <Ionicons
+                name="options-outline"
+                size={20}
+                color={hasActiveFilter ? '#FFFFFF' : HEISEI.colors.ink}
+              />
+              {hasActiveFilter && <View style={s.filterActiveDot} />}
+            </Pressable>
+          </View>
 
-          {/* 熱門搜尋列（沒輸入關鍵字時顯示） */}
-          {!commSearch.trim() && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12, gap: 8 }}>
-              <Text style={[s.sub, { fontWeight: '600', color: HEISEI.colors.ink }]}>熱門</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {/* 只有搜尋欄有游標（聚焦中）且還沒輸入文字時，顯示熱門搜尋卡片 */}
+          {commSearchFocused && !commSearch.trim() && (
+            <View style={s.hotSearchBox}>
+              <Text style={[s.hotSearchTitle, { marginBottom: 8 }]}>熱門搜尋</Text>
+              <View style={s.hotSearchChips}>
                 {trendingKeywords.map((kw) => (
                   <Pressable
                     key={kw}
-                    onPress={() => setCommSearch(kw)}
-                    style={{
-                      backgroundColor: '#F3ECE0',
-                      borderRadius: 10,
-                      paddingVertical: 5,
-                      paddingHorizontal: 11,
-                      marginRight: 7,
+                    onPress={() => {
+                      if (blurTimerRef.current) {
+                        clearTimeout(blurTimerRef.current);
+                        blurTimerRef.current = null;
+                      }
+                      setCommSearch(kw);
+                      setCommSearchFocused(false);
+                      Keyboard.dismiss();
                     }}
+                    style={s.hotSearchChip}
                   >
-                    <Text style={[s.pillTxt, { color: HEISEI.colors.text }]}>{kw}</Text>
+                    <Text style={s.pillTxt}>{kw}</Text>
                   </Pressable>
                 ))}
-              </ScrollView>
+              </View>
             </View>
           )}
-          
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-            {['全部', ...categories].map((cat) => (
-              <Pressable
-                key={cat}
-                onPress={() => setCommCat(cat)}
-                style={[s.chipPill, commCat === cat && s.chipPillActive, { marginRight: 7 }]}
-              >
-                <Text style={[s.chipTxt, commCat === cat && s.chipTxtActive]}>{cat}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
 
-          <View style={[s.row, { marginBottom: 10 }]}>
-            <Text style={s.secTitle}>✦ 匿名實測 ({visiblePosts.length})</Text>
+          {/* 標題列 */}
+          <View style={[s.row, { marginBottom: 10, marginTop: 2 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={s.secTitle}>✦ 匿名實測 ({visiblePosts.length})</Text>
+              {hasActiveFilter && (
+                <Pressable
+                  onPress={() => {
+                    setCommCat('全部');
+                    setCommPersona('全部');
+                  }}
+                  hitSlop={8}
+                >
+                  <Text style={[s.sub, { color: HEISEI.colors.danger }]}>清除篩選</Text>
+                </Pressable>
+              )}
+            </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <CandyButton small tone="cream" label={commLoading ? '讀取中...' : '重新整理'} onPress={onFetchPosts} />
               <CandyButton small tone="melon" label="+ 發表實測" onPress={openCommunityForm} />
@@ -467,8 +536,8 @@ export const RecordsScreen: React.FC<Props> = ({
             </PastelCard>
           ) : visiblePosts.length ? (
             visiblePosts.map((c) => {
-              const isLiked = likedPostIds.includes(c.id);
-              const isMine = myPostIds.includes(c.id);
+              const isLiked = Array.isArray(likedPostIds) && likedPostIds.includes(c.id);
+              const isMine = Array.isArray(myPostIds) && myPostIds.includes(c.id);
               return (
                 <PastelCard key={c.id} tone="cream" style={s.postCard}>
                   <View style={s.authorRow}>
@@ -479,7 +548,7 @@ export const RecordsScreen: React.FC<Props> = ({
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Text style={s.title}>{c.anonName || '匿名美妝控'}</Text>
                         <View style={s.personaBadge}>
-                          <Text style={s.pillTxt}>{c.persona || '混肌代表'}</Text>
+                          <Text style={s.pillTxt}>{stripPersonaSuffix(c.persona)}</Text>
                         </View>
                       </View>
                       <Text style={s.sub}>{formatPostTime(c.timestamp)}</Text>
@@ -520,11 +589,11 @@ export const RecordsScreen: React.FC<Props> = ({
                       {c.brand} · {c.name}
                     </Text>
                   </View>
-                  {!!c.tags?.length && (
+                  {Array.isArray(c.tags) && c.tags.length > 0 && (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                      {c.tags.map((t) => (
-                        <View key={t} style={s.reviewTagPill}>
-                          <Text style={s.pillTxt}>#{t}</Text>
+                      {c.tags.map((t, idx) => (
+                        <View key={`${t}_${idx}`} style={s.reviewTagPill}>
+                          <Text style={s.pillTxt}>#{String(t)}</Text>
                         </View>
                       ))}
                     </View>
@@ -549,12 +618,79 @@ export const RecordsScreen: React.FC<Props> = ({
           ) : (
             <PastelCard style={s.box}>
               <Text style={[s.muted, { textAlign: 'center', paddingVertical: 16 }]}>
-                目前還沒有符合條件的實測評論{'\n'}點擊右上角「+ 發表實測」搶先分享第一篇心得！
+                {commPersona !== '全部'
+                  ? `目前沒有「${commPersona}」的相關評論`
+                  : '目前還沒有符合條件的實測評論\n點擊右上角「+ 發表實測」搶先分享第一篇心得！'}
               </Text>
             </PastelCard>
           )}
         </>
       )}
+
+      {/* 篩選條件底部彈窗（分類 + 膚質） */}
+      <SheetModal
+        visible={showFilterModal}
+        onClose={() => setShowFilterModal(false)}
+        title="✦ 篩選實測評論"
+      >
+        <View style={{ marginTop: 6 }}>
+          <Text style={s.secLabel}>商品分類</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {['全部', ...categories].map((cat) => {
+              const active = commCat === cat;
+              return (
+                <Pressable
+                  key={cat}
+                  onPress={() => setCommCat(cat)}
+                  style={[s.filterModalChip, active && { backgroundColor: HEISEI.colors.ink }]}
+                >
+                  <Text style={[s.pillTxt, active && { color: '#FFFFFF', fontWeight: '600' }]}>
+                    {cat}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={s.secLabel}>使用者膚質</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {personaFilterOptions.map((persona) => {
+              const active = commPersona === persona;
+              return (
+                <Pressable
+                  key={persona}
+                  onPress={() => setCommPersona(persona)}
+                  style={[s.filterModalChip, active && { backgroundColor: HEISEI.colors.pink }]}
+                >
+                  <Text style={[s.pillTxt, active && { fontWeight: '700', color: HEISEI.colors.text }]}>
+                    {persona}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 22, marginBottom: 6 }}>
+            <Pressable
+              onPress={() => {
+                setCommCat('全部');
+                setCommPersona('全部');
+              }}
+              style={s.btnCancel}
+            >
+              <Text style={s.title}>重設</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setShowFilterModal(false)}
+              style={s.btnConfirm}
+            >
+              <Text style={[s.title, { color: HEISEI.colors.cream }]}>
+                套用顯示（{visiblePosts.length} 筆）
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </SheetModal>
 
       {/* 發表 / 編輯匿名實測評論彈窗 */}
       <SheetModal
@@ -608,15 +744,18 @@ export const RecordsScreen: React.FC<Props> = ({
             style={[s.input, { marginBottom: 8 }]}
           />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {PERSONA_OPTIONS.map((p) => (
-              <Pressable
-                key={p}
-                onPress={() => setCommForm((f) => ({ ...f, persona: p }))}
-                style={[s.chip, commForm.persona === p && { backgroundColor: HEISEI.colors.pink }]}
-              >
-                <Text style={s.pillTxt}>{p}</Text>
-              </Pressable>
-            ))}
+            {PERSONA_OPTIONS.map((p) => {
+              const label = stripPersonaSuffix(p);
+              return (
+                <Pressable
+                  key={label}
+                  onPress={() => setCommForm((f) => ({ ...f, persona: label }))}
+                  style={[s.chip, commForm.persona === label && { backgroundColor: HEISEI.colors.pink }]}
+                >
+                  <Text style={s.pillTxt}>{label}</Text>
+                </Pressable>
+              );
+            })}
           </View>
           <Text style={s.secLabel}>3. 整體推薦星級（{commForm.rating} / 5 星）</Text>
           <View style={{ flexDirection: 'row', gap: 10, marginBottom: 6 }}>
@@ -711,10 +850,47 @@ const s = StyleSheet.create({
   myReviewBody: { fontSize: 15, lineHeight: 22, color: HEISEI.colors.text, marginTop: 8, marginBottom: 10 },
   myReviewProdChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F8F3EB', borderRadius: 9, paddingVertical: 6, paddingHorizontal: 10 },
   emptyDraftCard: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#D6C9B8', backgroundColor: '#FAF5EE', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 8 },
-  chipPill: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 12, backgroundColor: '#FFFFFF', ...HEISEI.shadow },
-  chipPillActive: { backgroundColor: HEISEI.colors.ink },
-  chipTxt: { fontSize: 14, fontWeight: '500', color: HEISEI.colors.text },
-  chipTxtActive: { color: '#FFFFFF' },
+  searchRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  filterIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...HEISEI.shadow,
+  },
+  filterIconBtnActive: { backgroundColor: HEISEI.colors.ink },
+  filterActiveDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: HEISEI.colors.danger,
+  },
+  hotSearchBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 12,
+    ...HEISEI.shadow,
+  },
+  hotSearchTitle: { fontSize: 13, fontWeight: '700', color: HEISEI.colors.ink },
+  hotSearchChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  hotSearchChip: {
+    backgroundColor: '#F3ECE0',
+    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  filterModalChip: {
+    backgroundColor: '#F3ECE0',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+  },
   postCard: { padding: 16, marginBottom: 14 },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatarCircle: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#EFE8DC', alignItems: 'center', justifyContent: 'center' },
