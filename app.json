@@ -5,7 +5,7 @@
     "scheme": ["noverdue", "net.noverdue.app"],
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "splash": {
       "backgroundColor": "#000000"
     },
@@ -29,7 +29,7 @@
       "eas": {
         "projectId": "3ee0b9f2-6d9d-4e8d-b8e5-97fb288d9576"
       }
-    },
-    "owner": "yun307"
+    }
+    
   }
 }

@@ -1,37 +1,26 @@
-import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Modal, PanResponder, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { HEISEI, PX, Tab, Tone, TONE_BG } from '../theme';
+import { HEISEI, Tab, Tone, TONE_BG } from '../theme';
 
 export type AnimalKind = 'bunny' | 'cat' | 'dog' | 'fox' | 'hamster' | 'owl' | 'bird' | 'fish' | 'pig' | 'crab' | 'sheep';
 
-// 1. 像素階梯邊框
-export const PixelStepFrame = ({ color = HEISEI.colors.border }: { color?: string }) => (
-  <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-    <View style={{ position: 'absolute', top: 0, left: PX * 2, right: PX * 2, height: PX, backgroundColor: color }} />
-    <View style={{ position: 'absolute', bottom: 0, left: PX * 2, right: PX * 2, height: PX, backgroundColor: color }} />
-    <View style={{ position: 'absolute', left: 0, top: PX * 2, bottom: PX * 2, width: PX, backgroundColor: color }} />
-    <View style={{ position: 'absolute', right: 0, top: PX * 2, bottom: PX * 2, width: PX, backgroundColor: color }} />
-    <View style={{ position: 'absolute', top: PX, left: PX, width: PX, height: PX, backgroundColor: color }} />
-    <View style={{ position: 'absolute', top: PX, right: PX, width: PX, height: PX, backgroundColor: color }} />
-    <View style={{ position: 'absolute', bottom: PX, left: PX, width: PX, height: PX, backgroundColor: color }} />
-    <View style={{ position: 'absolute', bottom: PX, right: PX, width: PX, height: PX, backgroundColor: color }} />
-  </View>
-);
+// 1. 無線柔影版：不再畫硬邊框
+export const PixelStepFrame = (_props: { color?: string }) => null;
 
-// 2. 共用像素邊框容器（取代重複的 Outer + Inner + PixelStepFrame）
+// 2. 共用暖白柔影容器（16px 柔和中圓角）
 export const PixelBox = ({
   children, style, innerStyle
 }: {
   children: React.ReactNode; style?: any; innerStyle?: any;
 }) => (
-  <View style={[{ position: 'relative' }, HEISEI.shadow, style]}>
-    <View style={[{ flex: 1, margin: PX, borderRadius: 6 }, innerStyle]}>{children}</View>
-    <PixelStepFrame />
+  <View style={[{ position: 'relative', borderRadius: 16, backgroundColor: '#FFFFFF' }, HEISEI.shadow, style]}>
+    <View style={[{ flex: 1, borderRadius: 16, overflow: 'hidden' }, innerStyle]}>{children}</View>
   </View>
 );
 
-// 3. 共用御神籤虛線籤紙彈窗
+// 3. 共用籤紙彈窗（燕麥柔影版，支援點擊空白處關閉）
 export const OraclePaperModal = ({
   visible, onClose, sub, title, tag, tagTone = 'green', children, maxWidth = 340, maxHeight
 }: {
@@ -47,13 +36,15 @@ export const OraclePaperModal = ({
 }) => (
   <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={ui.omikujiOverlay}>
+      {/* 點擊背景空白處關閉 */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       <View style={[ui.paperOuter, { maxWidth, ...(maxHeight ? { maxHeight } : {}) }]}>
         <View style={ui.paperInner}>
           <View style={ui.paperHeader}>
             <Text style={ui.paperSub}>{sub}</Text>
             <Text style={ui.paperLuck}>{title}</Text>
-            <View style={[ui.paperTag, tagTone === 'blue' && { backgroundColor: '#F1F8FA', borderColor: '#CBE0E6' }]}>
-              <Text style={[ui.paperTagTxt, tagTone === 'blue' && { color: '#5D8D9C' }]}>{tag}</Text>
+            <View style={[ui.paperTag, tagTone === 'blue' && { backgroundColor: '#F5EFE6' }]}>
+              <Text style={[ui.paperTagTxt, tagTone === 'blue' && { color: HEISEI.colors.textMuted }]}>{tag}</Text>
             </View>
           </View>
           {children}
@@ -63,9 +54,9 @@ export const OraclePaperModal = ({
   </Modal>
 );
 
-// 4. 共用底部抽屜彈窗
+// 4. 共用底部抽屜彈窗（預設 maxHeight 88%，支援下滑手勢與點擊空白處關閉）
 export const SheetModal = ({
-  visible, onClose, title, children, maxHeight, bg
+  visible, onClose, title, children, maxHeight = '88%', bg
 }: {
   visible: boolean;
   onClose: () => void;
@@ -73,24 +64,72 @@ export const SheetModal = ({
   children: React.ReactNode;
   maxHeight?: any;
   bg?: string;
-}) => (
-  <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-    <View style={ui.sheetOverlay}>
-      <View style={[ui.quickSheet, maxHeight ? { maxHeight } : null, bg ? { backgroundColor: bg } : null]}>
-        <View style={ui.grabber} />
-        {title && (
-          <View style={ui.row}>
-            <Text style={ui.modalTitle}>{title}</Text>
-            <Pressable onPress={onClose} style={ui.closeBtn}><Text style={ui.sub}>關閉</Text></Pressable>
-          </View>
-        )}
-        {children}
-      </View>
-    </View>
-  </Modal>
-);
+}) => {
+  const translateY = useRef(new Animated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
-// 5. 共用置中卡片彈窗
+  // 每次重新開啟時歸零位移
+  useEffect(() => {
+    if (visible) translateY.setValue(0);
+  }, [visible, translateY]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 4,
+      onPanResponderMove: (_, g) => {
+        if (g.dy > 0) translateY.setValue(g.dy);
+      },
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 90 || g.vy > 0.8) {
+          Animated.timing(translateY, {
+            toValue: 600,
+            duration: 180,
+            useNativeDriver: true
+          }).start(() => onCloseRef.current());
+        } else {
+          Animated.spring(translateY, {
+            toValue: 0,
+            bounciness: 6,
+            useNativeDriver: true
+          }).start();
+        }
+      }
+    })
+  ).current;
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={ui.sheetOverlay}>
+        {/* 點擊背景空白處關閉 */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Animated.View
+          style={[
+            ui.quickSheet,
+            maxHeight ? { maxHeight } : null,
+            bg ? { backgroundColor: bg } : null,
+            { transform: [{ translateY }] }
+          ]}
+        >
+          {/* 頂部抓取區：擴大觸控熱區方便手指下滑 */}
+          <View {...panResponder.panHandlers} style={ui.grabberArea}>
+            <View style={ui.grabber} />
+            {title && (
+              <View style={[ui.row, { marginTop: 6 }]}>
+                <Text style={ui.modalTitle}>{title}</Text>
+                <Pressable onPress={onClose} style={ui.closeBtn}><Text style={ui.sub}>關閉</Text></Pressable>
+              </View>
+            )}
+          </View>
+          {children}
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+};
+
+// 5. 共用置中卡片彈窗（支援點擊空白處關閉）
 export const CenterModal = ({
   visible, onClose, title, children, rightLabel = '關閉'
 }: {
@@ -102,6 +141,8 @@ export const CenterModal = ({
 }) => (
   <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={ui.omikujiOverlay}>
+      {/* 點擊背景空白處關閉 */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       <View style={ui.centerCard}>
         <View style={ui.row}>
           <Text style={ui.modalTitle}>{title}</Text>
@@ -113,19 +154,12 @@ export const CenterModal = ({
   </Modal>
 );
 
-// 6. 平成復古粉彩背景
+// 6. 淺燕麥奶白背景
 export const HeiseiBackdrop = () => (
-  <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '42%', backgroundColor: HEISEI.colors.bg }} />
-    <View style={{ position: 'absolute', top: '34%', left: 0, right: 0, height: '38%', backgroundColor: HEISEI.colors.bgMid, opacity: 0.85 }} />
-    <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '42%', backgroundColor: HEISEI.colors.bgSoft, opacity: 0.9 }} />
-    <View style={{ position: 'absolute', top: 90, left: -30, width: 170, height: 170, borderRadius: 85, backgroundColor: 'rgba(246, 180, 200, 0.22)' }} />
-    <View style={{ position: 'absolute', top: 240, right: -40, width: 190, height: 190, borderRadius: 95, backgroundColor: 'rgba(226, 200, 251, 0.24)' }} />
-    <View style={{ position: 'absolute', bottom: 140, left: -20, width: 160, height: 160, borderRadius: 80, backgroundColor: 'rgba(248, 234, 150, 0.24)' }} />
-  </View>
+  <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: HEISEI.colors.bg }]} />
 );
 
-// 7. 粉彩玻璃卡片
+// 7. 暖白柔影卡片
 export const PastelCard = ({ children, style, tone = 'cream' }: { children: React.ReactNode; style?: any; tone?: Tone }) => {
   const { width, flex, marginBottom, marginTop, marginHorizontal, alignSelf, ...innerStyle } = StyleSheet.flatten(style) || {};
   return (
@@ -135,29 +169,38 @@ export const PastelCard = ({ children, style, tone = 'cream' }: { children: Reac
   );
 };
 
-// 8. 糖果膠囊按鈕
+// 8. 柔和圓角按鈕（濃郁深焙咖啡棕主按鈕 / 淺燕麥次按鈕）
 export const CandyButton = ({
-  label, onPress, tone = 'melon', small = false, disabled = false, style
+  label, onPress, tone = 'yellow', small = false, disabled = false, style
 }: {
   label: string; onPress: () => void; tone?: Tone; small?: boolean; disabled?: boolean; style?: any;
-}) => (
-  <Pressable
-    onPress={onPress}
-    disabled={disabled}
-    style={({ pressed }) => [
-      ui.candyBtn,
-      small && ui.candyBtnSmall,
-      { backgroundColor: HEISEI.colors[tone], opacity: disabled ? 0.6 : 1, transform: [{ scale: pressed ? 0.96 : 1 }] },
-      style
-    ]}
-  >
-    <Text style={[ui.candyBtnText, small && { fontSize: 11 }]}>{label}</Text>
-  </Pressable>
-);
+}) => {
+  const isPrimary = tone === 'yellow' || tone === 'melon';
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        ui.candyBtn,
+        small && ui.candyBtnSmall,
+        {
+          backgroundColor: isPrimary ? HEISEI.colors.ink : '#EFE8DC',
+          opacity: disabled ? 0.5 : 1,
+          transform: [{ scale: pressed ? 0.96 : 1 }]
+        },
+        style
+      ]}
+    >
+      <Text style={[ui.candyBtnText, small && { fontSize: 13 }, { color: isPrimary ? '#FFFFFF' : HEISEI.colors.text }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+};
 
-// 9. 導覽列向量圖示
+// 9. 導覽列圖示
 export const NavGlyph = ({ id, active }: { id: Tab; active: boolean }) => {
-  const color = active ? HEISEI.colors.text : HEISEI.colors.cream;
+  const color = active ? HEISEI.colors.ink : '#A89888';
   const iconMap: Record<Tab, keyof typeof Ionicons.glyphMap> = {
     dashboard: active ? 'home' : 'home-outline',
     products: active ? 'grid' : 'grid-outline',
@@ -165,313 +208,343 @@ export const NavGlyph = ({ id, active }: { id: Tab; active: boolean }) => {
     records: active ? 'chatbubbles' : 'chatbubbles-outline',
     profile: active ? 'person' : 'person-outline'
   };
-  return <Ionicons name={iconMap[id]} size={22} color={color} />;
+  return <Ionicons name={iconMap[id]} size={25} color={color} />;
 };
 
-// 10. 共用搜尋膠囊列
+// 10. 柔影搜尋列
 export const SearchPill = ({
   value, onChangeText, placeholder
 }: {
   value: string; onChangeText: (t: string) => void; placeholder: string;
 }) => (
-  <View style={ui.searchPill}>
-    <Ionicons name="search" size={16} color={HEISEI.colors.text} />
+  <View style={[ui.searchPill, HEISEI.shadow]}>
+    <Ionicons name="search-outline" size={17} color={HEISEI.colors.textMuted} />
     <TextInput
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
-      placeholderTextColor={HEISEI.colors.textMuted}
+      placeholderTextColor="#A89888"
       style={ui.searchInput}
     />
     {!!value && (
       <Pressable onPress={() => onChangeText('')}>
-        <Text style={{ color: HEISEI.colors.textMuted, fontSize: 11, fontWeight: '800' }}>清除</Text>
+        <Text style={{ color: HEISEI.colors.textMuted, fontSize: 12, fontWeight: '600' }}>清除</Text>
       </Pressable>
     )}
   </View>
 );
 
-// 11. 電子雞螢幕內的像素小動物（精簡 Eyes 共用元件）
-const Eyes = ({ gap = 6, mt = 4 }: { gap?: number; mt?: number }) => (
-  <View style={{ flexDirection: 'row', gap, marginTop: mt }}>
-    <View style={ui.eye} />
-    <View style={ui.eye} />
-  </View>
-);
+// 11. 復古兔子電玩機（保持原本可愛圓眼表情）
+const ANIMAL_ICON: Record<AnimalKind, keyof typeof Ionicons.glyphMap> = {
+  bunny: 'sparkles-outline',
+  cat: 'star-outline',
+  dog: 'shield-checkmark-outline',
+  fox: 'flame-outline',
+  hamster: 'heart-outline',
+  owl: 'eye-outline',
+  bird: 'paper-plane-outline',
+  fish: 'water-outline',
+  pig: 'albums-outline',
+  crab: 'ribbon-outline',
+  sheep: 'cloud-outline'
+};
 
-const ScreenAnimal = ({ animal }: { animal: AnimalKind }) => {
-  const ink = HEISEI.colors.text;
-
-  if (animal === 'cat') {
-    return (
-      <View style={{ alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', gap: 9, marginBottom: -3 }}>
-          <View style={[ui.triEar, { backgroundColor: '#F6E7C1', borderColor: ink }]} />
-          <View style={[ui.triEar, { backgroundColor: '#F6E7C1', borderColor: ink }]} />
-        </View>
-        <View style={[ui.petHead, { backgroundColor: '#F6E7C1', width: 24, height: 17 }]}>
-          <Eyes gap={7} />
-          <View style={{ width: 3, height: 2, borderRadius: 1, backgroundColor: '#F29AB0', marginTop: 1 }} />
-          <View style={{ position: 'absolute', left: -3, top: 8, width: 5, height: 1, backgroundColor: ink }} />
-          <View style={{ position: 'absolute', right: -3, top: 8, width: 5, height: 1, backgroundColor: ink }} />
-        </View>
-      </View>
-    );
-  }
-
-  if (animal === 'dog') {
-    return (
-      <View style={{ alignItems: 'center' }}>
-        <View style={[ui.petHead, { backgroundColor: '#E8C59E', width: 23, height: 18 }]}>
-          <View style={{ position: 'absolute', left: -4, top: 2, width: 5, height: 11, borderRadius: 3, backgroundColor: '#B58456', borderWidth: 1, borderColor: ink }} />
-          <View style={{ position: 'absolute', right: -4, top: 2, width: 5, height: 11, borderRadius: 3, backgroundColor: '#B58456', borderWidth: 1, borderColor: ink }} />
-          <Eyes gap={6} mt={5} />
-          <View style={{ width: 4, height: 3, borderRadius: 2, backgroundColor: ink, marginTop: 1 }} />
-        </View>
-      </View>
-    );
-  }
-
-  if (animal === 'fox') {
-    return (
-      <View style={{ alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', gap: 9, marginBottom: -3 }}>
-          <View style={[ui.triEar, { backgroundColor: '#F59B56', borderColor: ink }]} />
-          <View style={[ui.triEar, { backgroundColor: '#F59B56', borderColor: ink }]} />
-        </View>
-        <View style={[ui.petHead, { backgroundColor: '#F59B56', width: 24, height: 17, overflow: 'hidden' }]}>
-          <View style={{ position: 'absolute', bottom: -2, left: -2, width: 10, height: 8, borderRadius: 4, backgroundColor: '#FFFDF7' }} />
-          <View style={{ position: 'absolute', bottom: -2, right: -2, width: 10, height: 8, borderRadius: 4, backgroundColor: '#FFFDF7' }} />
-          <Eyes gap={7} />
-          <View style={{ width: 3, height: 2.5, borderRadius: 2, backgroundColor: ink, marginTop: 2 }} />
-        </View>
-      </View>
-    );
-  }
-
-  if (animal === 'hamster') {
-    return (
-      <View style={{ alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', gap: 11, marginBottom: -4 }}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#F6C28B', borderWidth: 1, borderColor: ink }} />
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#F6C28B', borderWidth: 1, borderColor: ink }} />
-        </View>
-        <View style={[ui.petHead, { backgroundColor: '#F6C28B', width: 26, height: 17, borderRadius: 10 }]}>
-          <Eyes gap={7} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 1 }}>
-            <View style={{ width: 4, height: 3, borderRadius: 2, backgroundColor: '#F79EB1' }} />
-            <View style={{ width: 2.5, height: 2, borderRadius: 1, backgroundColor: HEISEI.colors.danger }} />
-            <View style={{ width: 4, height: 3, borderRadius: 2, backgroundColor: '#F79EB1' }} />
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  if (animal === 'owl') {
-    return (
-      <View style={{ alignItems: 'center' }}>
-        <View style={[ui.petHead, { backgroundColor: '#B8A2D6', width: 23, height: 20, borderRadius: 10 }]}>
-          <View style={{ flexDirection: 'row', gap: 2, marginTop: 3 }}>
-            {[0, 1].map(i => (
-              <View key={i} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#FFFDF7', borderWidth: 1, borderColor: ink, alignItems: 'center', justifyContent: 'center' }}>
-                <View style={ui.eye} />
-              </View>
-            ))}
-          </View>
-          <View style={{ width: 4, height: 4, backgroundColor: '#F4C64E', transform: [{ rotate: '45deg' }], marginTop: -1 }} />
-        </View>
-      </View>
-    );
-  }
-
-  if (animal === 'bird') {
-    return (
-      <View style={{ alignItems: 'center' }}>
-        <View style={{ width: 5, height: 4, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: '#8ED6EE', borderWidth: 1, borderColor: ink, marginBottom: -2 }} />
-        <View style={[ui.petHead, { backgroundColor: '#8ED6EE', width: 22, height: 18, borderRadius: 11 }]}>
-          <Eyes gap={6} />
-          <View style={{ width: 5, height: 3.5, borderRadius: 2, backgroundColor: '#F4C64E', borderWidth: 0.8, borderColor: ink, marginTop: 1 }} />
-        </View>
-      </View>
-    );
-  }
-
-  if (animal === 'fish') {
-    return (
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <View style={[ui.petHead, { backgroundColor: '#7CCCE5', width: 22, height: 16, borderRadius: 9, flexDirection: 'row', justifyContent: 'flex-start', paddingLeft: 5 }]}>
-          <View style={[ui.eye, { marginTop: 5 }]} />
-        </View>
-        <View style={{ width: 7, height: 10, backgroundColor: '#7CCCE5', borderWidth: 1, borderColor: ink, borderTopRightRadius: 4, borderBottomRightRadius: 4, marginLeft: -2 }} />
-      </View>
-    );
-  }
-
-  if (animal === 'pig') {
-    return (
-      <View style={{ alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', gap: 9, marginBottom: -3 }}>
-          <View style={{ width: 6, height: 5, borderRadius: 2, backgroundColor: '#F7B2C4', borderWidth: 1, borderColor: ink, transform: [{ rotate: '-18deg' }] }} />
-          <View style={{ width: 6, height: 5, borderRadius: 2, backgroundColor: '#F7B2C4', borderWidth: 1, borderColor: ink, transform: [{ rotate: '18deg' }] }} />
-        </View>
-        <View style={[ui.petHead, { backgroundColor: '#F7B2C4', width: 24, height: 18, borderRadius: 10 }]}>
-          <Eyes gap={7} mt={3} />
-          <View style={{ width: 9, height: 6, borderRadius: 3, backgroundColor: '#F28AA6', borderWidth: 0.8, borderColor: ink, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginTop: 1 }}>
-            <View style={{ width: 1.5, height: 2, backgroundColor: ink }} />
-            <View style={{ width: 1.5, height: 2, backgroundColor: ink }} />
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  if (animal === 'crab') {
-    return (
-      <View style={{ alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', gap: 6, marginBottom: -2 }}>
-          <View style={{ width: 3, height: 5, backgroundColor: '#F27D72', borderWidth: 0.8, borderColor: ink }} />
-          <View style={{ width: 3, height: 5, backgroundColor: '#F27D72', borderWidth: 0.8, borderColor: ink }} />
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#F27D72', borderWidth: 1, borderColor: ink, marginRight: -2 }} />
-          <View style={[ui.petHead, { backgroundColor: '#F27D72', width: 22, height: 14, borderRadius: 8 }]}>
-            <Eyes gap={6} />
-          </View>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#F27D72', borderWidth: 1, borderColor: ink, marginLeft: -2 }} />
-        </View>
-      </View>
-    );
-  }
-
-  if (animal === 'sheep') {
-    return (
-      <View style={{ alignItems: 'center' }}>
-        <View style={{ width: 24, height: 7, borderRadius: 4, backgroundColor: '#FFFDF7', borderWidth: 1, borderColor: ink, marginBottom: -3, zIndex: 2 }} />
-        <View style={[ui.petHead, { backgroundColor: '#F5E4D3', width: 22, height: 16, borderRadius: 9 }]}>
-          <Eyes gap={6} mt={5} />
-          <View style={{ width: 3, height: 2, borderRadius: 1, backgroundColor: '#E59AA8', marginTop: 1 }} />
-        </View>
-      </View>
-    );
-  }
-
-  // 預設：小兔精靈 (bunny)
+export const TamagotchiDevice = ({
+  animal = 'bunny',
+  scale = 1,
+  dim = false,
+  hasAlert = false
+}: {
+  tone?: Tone;
+  animal?: AnimalKind;
+  scale?: number;
+  dim?: boolean;
+  mood?: 'idle' | 'happy';
+  hasAlert?: boolean;
+}) => {
+  const isBunny = animal === 'bunny';
   return (
-    <View style={{ alignItems: 'center' }}>
-      <View style={{ flexDirection: 'row', gap: 5 }}>
-        <View style={ui.bunnyEar} />
-        <View style={ui.bunnyEar} />
-      </View>
-      <View style={[ui.petHead, { backgroundColor: HEISEI.colors.peach, width: 22, height: 16, marginTop: -2 }]}>
-        <Eyes gap={6} />
-        <View style={{ width: 3, height: 2, borderRadius: 1, backgroundColor: HEISEI.colors.danger, marginTop: 1 }} />
+    <View
+      style={{
+        width: 72 * scale,
+        height: 82 * scale,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: dim ? 0.4 : 1
+      }}
+    >
+      {/* 頂部掛繩環 */}
+      <View
+        style={{
+          width: 16 * scale,
+          height: 8 * scale,
+          borderTopLeftRadius: 8 * scale,
+          borderTopRightRadius: 8 * scale,
+          borderWidth: 2.5 * scale,
+          borderBottomWidth: 0,
+          borderColor: HEISEI.colors.ink,
+          marginBottom: -2 * scale
+        }}
+      />
+      {/* 電玩機本體外殼 */}
+      <View
+        style={{
+          width: 66 * scale,
+          height: 70 * scale,
+          borderRadius: 24 * scale,
+          backgroundColor: '#E5D3BE',
+          borderWidth: 2 * scale,
+          borderColor: '#C4AA8D',
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingTop: 5 * scale,
+          paddingBottom: 6 * scale,
+          ...HEISEI.shadow
+        }}
+      >
+        {/* 內嵌液晶螢幕 */}
+        <View
+          style={{
+            width: 44 * scale,
+            height: 36 * scale,
+            borderRadius: 8 * scale,
+            backgroundColor: '#FAF5EE',
+            borderWidth: 1.5 * scale,
+            borderColor: '#B59B7E',
+            alignItems: 'center',
+            justifyContent: 'center',
+            position: 'relative'
+          }}
+        >
+          {/* 有到期商品時，螢幕右上角亮起磚紅提醒點 */}
+          {hasAlert && (
+            <View
+              style={{
+                position: 'absolute',
+                top: 3 * scale,
+                right: 3 * scale,
+                width: 6 * scale,
+                height: 6 * scale,
+                borderRadius: 3 * scale,
+                backgroundColor: HEISEI.colors.danger
+              }}
+            />
+          )}
+
+          {isBunny ? (
+            <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+              {/* 兔耳朵 */}
+              <View style={{ flexDirection: 'row', gap: 6 * scale, marginBottom: -2 * scale }}>
+                <View style={{ width: 5 * scale, height: 11 * scale, borderRadius: 3 * scale, backgroundColor: HEISEI.colors.ink }} />
+                <View style={{ width: 5 * scale, height: 11 * scale, borderRadius: 3 * scale, backgroundColor: HEISEI.colors.ink }} />
+              </View>
+              {/* 經典兔臉圓眼（保持原本表情） */}
+              <View
+                style={{
+                  width: 22 * scale,
+                  height: 15 * scale,
+                  borderRadius: 9 * scale,
+                  backgroundColor: HEISEI.colors.ink,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexDirection: 'row',
+                  gap: 5 * scale
+                }}
+              >
+                <View style={{ width: 3 * scale, height: 3 * scale, borderRadius: 2 * scale, backgroundColor: '#FAF5EE' }} />
+                <View style={{ width: 3 * scale, height: 3 * scale, borderRadius: 2 * scale, backgroundColor: '#FAF5EE' }} />
+              </View>
+            </View>
+          ) : (
+            <Ionicons name={ANIMAL_ICON[animal]} size={20 * scale} color={HEISEI.colors.ink} />
+          )}
+        </View>
+
+        {/* 下方三顆經典小按鍵 */}
+        <View style={{ flexDirection: 'row', gap: 7 * scale, marginTop: 6 * scale }}>
+          <View style={{ width: 6 * scale, height: 6 * scale, borderRadius: 3 * scale, backgroundColor: HEISEI.colors.ink }} />
+          <View style={{ width: 6 * scale, height: 6 * scale, borderRadius: 3 * scale, backgroundColor: '#8A6F56' }} />
+          <View style={{ width: 6 * scale, height: 6 * scale, borderRadius: 3 * scale, backgroundColor: HEISEI.colors.ink }} />
+        </View>
       </View>
     </View>
   );
 };
 
-// 12. 電子雞掌機本體（像素風版）
-export const TamagotchiDevice = ({
-  tone = 'pink', animal = 'bunny', scale = 1, dim = false
-}: {
-  tone?: Tone; animal?: AnimalKind; scale?: number; dim?: boolean;
-}) => (
-  <View style={{ width: 72 * scale, height: 82 * scale, alignItems: 'center', justifyContent: 'center', opacity: dim ? 0.45 : 1 }}>
-    <PixelBox
-      style={{ width: 72, height: 82, transform: [{ scale }] }}
-      innerStyle={[ui.tamaInner, { backgroundColor: HEISEI.colors[tone] }]}
-    >
-      <View style={ui.tamaLoop} />
-      <View style={ui.tamaScreen}>
-        <ScreenAnimal animal={animal} />
-        <PixelStepFrame />
-      </View>
-      <View style={{ flexDirection: 'row', gap: 5, marginTop: 6 }}>
-        {(['yellow', 'sky', 'melon'] as const).map(c => (
-          <View key={c} style={[ui.tamaBtnDot, { backgroundColor: HEISEI.colors[c] }]} />
-        ))}
-      </View>
-    </PixelBox>
-  </View>
-);
-
-// 13. 電子雞精靈小工具（首頁）
+// 12. 首頁簽到與經驗進度卡片（對話泡泡加上 right: 16 防止溢出）
 export const TamagotchiWidget = ({
-  lv, title, exp, checked, onCheckIn
+  lv,
+  title,
+  exp,
+  checked,
+  expiryCount = 0,
+  streak = 1,
+  onCheckIn,
+  onPet
 }: {
-  lv: number; title: string; exp: number; checked: boolean; onCheckIn: () => void;
-}) => (
-  <PastelCard tone="cream" style={ui.tamaWrap}>
-    <TamagotchiDevice tone="pink" animal="bunny" scale={1} />
-    <View style={{ flex: 1 }}>
-      <View style={ui.row}>
-        <Text style={ui.title}>Lv.{lv} {title}</Text>
-        <View style={ui.creamPill}><Text style={{ color: HEISEI.colors.text, fontSize: 10, fontWeight: '800' }}>{exp % 100}/100</Text></View>
+  lv: number;
+  title: string;
+  exp: number;
+  checked: boolean;
+  expiryCount?: number;
+  streak?: number;
+  onCheckIn: () => void;
+  onPet?: () => void;
+}) => {
+  let shortLine = '今天打卡了嗎？';
+  if (expiryCount > 0) {
+    shortLine = `有 ${expiryCount} 件快到期囉！`;
+  } else if (checked) {
+    shortLine = '今天狀態超棒～';
+  }
+
+  return (
+    <View style={{ position: 'relative', marginTop: 26, marginBottom: 14 }}>
+      {/* 跳脫卡片外框的簡潔圓角對話框 */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: -22,
+          left: 44,
+          right: 16,
+          zIndex: 10,
+          alignItems: 'flex-start'
+        }}
+      >
+        <View
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: 14,
+            paddingHorizontal: 14,
+            paddingVertical: 7,
+            borderWidth: 1,
+            borderColor: '#E6DBD0',
+            ...HEISEI.shadow
+          }}
+        >
+          <Text style={{ fontSize: 12, color: HEISEI.colors.ink, fontWeight: '600', letterSpacing: 0.2 }}>
+            {shortLine}
+          </Text>
+        </View>
+
+        {/* 帶無縫細邊框的雙層小三角尾巴（指向兔子） */}
+        <View style={{ marginLeft: 18, marginTop: -1, position: 'relative' }}>
+          <View
+            style={{
+              width: 0,
+              height: 0,
+              borderLeftWidth: 7,
+              borderRightWidth: 7,
+              borderTopWidth: 8,
+              borderLeftColor: 'transparent',
+              borderRightColor: 'transparent',
+              borderTopColor: '#E6DBD0'
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              top: -1.5,
+              left: 1,
+              width: 0,
+              height: 0,
+              borderLeftWidth: 6,
+              borderRightWidth: 6,
+              borderTopWidth: 7,
+              borderLeftColor: 'transparent',
+              borderRightColor: 'transparent',
+              borderTopColor: '#FFFFFF'
+            }}
+          />
+        </View>
       </View>
-      <Text style={[ui.sub, { marginTop: 2 }]}>Good Luck // 美妝精靈育成中</Text>
-      <View style={ui.barTrack}><View style={[ui.barFill, { width: `${exp % 100}%` }]} /></View>
-      <View style={{ alignItems: 'flex-end', marginTop: 9 }}>
-        <CandyButton small tone={checked ? 'cream' : 'melon'} label={checked ? '今日已餵養' : '每日簽到 +20'} onPress={onCheckIn} />
-      </View>
+
+      {/* 原本的白色柔影卡片 */}
+      <PastelCard tone="cream" style={[ui.tamaWrap, { marginBottom: 0 }]}>
+        <Pressable
+          onPress={onPet}
+          style={({ pressed }) => [pressed && { transform: [{ scale: 0.92 }], opacity: 0.9 }]}
+        >
+          <TamagotchiDevice
+            animal="bunny"
+            scale={0.95}
+            hasAlert={expiryCount > 0}
+          />
+        </Pressable>
+
+        <View style={{ flex: 1 }}>
+          <View style={ui.row}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1 }}>
+              <Text style={ui.title}>Lv.{lv} {title}</Text>
+              {streak > 0 && (
+                <View style={{ backgroundColor: '#F3ECE2', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
+                  <Text style={{ fontSize: 11, color: HEISEI.colors.ink, fontWeight: '600' }}>連續 {streak} 天</Text>
+                </View>
+              )}
+            </View>
+            <Text style={ui.expTxt}>{exp % 100} / 100</Text>
+          </View>
+
+          <View style={ui.barTrack}>
+            <View style={[ui.barFill, { width: `${exp % 100}%` }]} />
+          </View>
+
+          <View style={{ alignItems: 'flex-end', marginTop: 12 }}>
+            <CandyButton
+              small
+              tone={checked ? 'cream' : 'yellow'}
+              label={checked ? '今日已簽到' : '每日簽到 +20'}
+              onPress={onCheckIn}
+            />
+          </View>
+        </View>
+      </PastelCard>
     </View>
-  </PastelCard>
-);
+  );
+};
 
 const ui = StyleSheet.create({
   candyBtn: {
-    borderRadius: HEISEI.radius.pill,
-    borderWidth: 2,
-    borderColor: HEISEI.colors.border,
-    paddingVertical: 13,
-    paddingHorizontal: 18,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
     alignItems: 'center',
-    justifyContent: 'center',
-    ...HEISEI.shadow
+    justifyContent: 'center'
   },
-  candyBtnSmall: { paddingVertical: 7, paddingHorizontal: 13 },
-  candyBtnText: { fontSize: 13, fontWeight: '800', color: HEISEI.colors.text },
+  candyBtnSmall: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 12 },
+  candyBtnText: { fontSize: 15, fontWeight: '600', letterSpacing: 0.4 },
   searchPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(255, 253, 247, 0.86)',
-    borderRadius: HEISEI.radius.pill,
-    borderWidth: 2,
-    borderColor: HEISEI.colors.border,
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
     paddingHorizontal: 15,
-    paddingVertical: 10,
-    marginBottom: 10,
-    ...HEISEI.shadow
+    paddingVertical: 12,
+    marginBottom: 14
   },
-  searchInput: { flex: 1, color: HEISEI.colors.text, fontSize: 13, fontWeight: '700', padding: 0 },
-  omikujiOverlay: { flex: 1, backgroundColor: 'rgba(84, 142, 154, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  paperOuter: { width: '100%', backgroundColor: '#FFFDF7', borderRadius: 28, borderWidth: 3, borderColor: '#FFF', padding: 8, ...HEISEI.shadow },
-  paperInner: { borderWidth: 2, borderStyle: 'dashed', borderColor: '#BCE0E6', borderRadius: 22, paddingVertical: 18, paddingHorizontal: 16, backgroundColor: 'rgba(255, 255, 255, 0.78)' },
-  paperHeader: { alignItems: 'center', borderBottomWidth: 2, borderStyle: 'dashed', borderColor: '#D3ECEF', paddingBottom: 12, marginBottom: 10 },
-  paperSub: { fontSize: 10, color: '#6BB4C1', letterSpacing: 2, fontWeight: '700' },
-  paperLuck: { fontSize: 26, fontWeight: '800', color: '#E3788B', marginVertical: 4, letterSpacing: 4 },
-  paperTag: { backgroundColor: '#E9F7EC', borderWidth: 1.5, borderColor: '#BEE5B3', paddingVertical: 3, paddingHorizontal: 12, borderRadius: 14 },
-  paperTagTxt: { color: '#5D9C4B', fontSize: 11, fontWeight: '700' },
-  sheetOverlay: { flex: 1, backgroundColor: 'rgba(46, 98, 115, 0.35)', justifyContent: 'flex-end' },
-  quickSheet: { backgroundColor: HEISEI.colors.cream, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 2.5, borderColor: HEISEI.colors.border, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 26 },
-  grabber: { width: 38, height: 4, borderRadius: 2, backgroundColor: '#D2E4E9', alignSelf: 'center', marginBottom: 10 },
-  centerCard: { width: '100%', maxWidth: 375, backgroundColor: HEISEI.colors.cream, borderRadius: 28, borderWidth: 3, borderColor: '#FFF', padding: 22, ...HEISEI.shadow },
-  modalTitle: { fontSize: 18, color: HEISEI.colors.text, fontWeight: '800' },
-  closeBtn: { backgroundColor: '#E6F5F8', borderRadius: 12, paddingVertical: 5, paddingHorizontal: 10 },
-  tamaWrap: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, marginBottom: 14 },
-  tamaInner: { borderRadius: 4, alignItems: 'center', justifyContent: 'center', padding: 5, paddingTop: 7 },
-  tamaLoop: { position: 'absolute', top: -4, width: 14, height: 6, backgroundColor: '#FFFDF7', borderWidth: PX, borderColor: HEISEI.colors.border },
-  tamaScreen: { width: 48, height: 42, borderRadius: 2, backgroundColor: '#E8F4E5', alignItems: 'center', justifyContent: 'center', position: 'relative', padding: PX },
-  tamaBtnDot: { width: 9, height: 9, borderRadius: 1, borderWidth: 2, borderColor: HEISEI.colors.border },
-  petHead: { borderRadius: 9, borderWidth: 1, borderColor: HEISEI.colors.text, alignItems: 'center' },
-  triEar: { width: 6, height: 6, borderTopLeftRadius: 2, borderTopRightRadius: 2, borderWidth: 1, transform: [{ rotate: '45deg' }] },
-  bunnyEar: { width: 5, height: 11, borderRadius: 3, backgroundColor: HEISEI.colors.peach, borderWidth: 1, borderColor: HEISEI.colors.text },
-  eye: { width: 2.5, height: 2.5, borderRadius: 2, backgroundColor: HEISEI.colors.text },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 4 },
-  title: { fontSize: 14, color: HEISEI.colors.text, fontWeight: '800' },
-  sub: { fontSize: 11, color: HEISEI.colors.textMuted, fontWeight: '600' },
-  creamPill: { backgroundColor: HEISEI.colors.cream, borderWidth: 1.5, borderColor: HEISEI.colors.border, borderRadius: HEISEI.radius.pill, paddingHorizontal: 9, paddingVertical: 3 },
-  barTrack: { height: 11, backgroundColor: HEISEI.colors.cream, borderRadius: HEISEI.radius.pill, borderWidth: 2, borderColor: HEISEI.colors.border, overflow: 'hidden', marginTop: 7 },
-  barFill: { height: '100%', backgroundColor: HEISEI.colors.melon, borderRadius: HEISEI.radius.pill }
+  searchInput: { flex: 1, color: HEISEI.colors.text, fontSize: 15, fontWeight: '400', padding: 0 },
+  omikujiOverlay: { flex: 1, backgroundColor: 'rgba(62, 50, 40, 0.35)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  paperOuter: { width: '100%', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 10, ...HEISEI.shadow },
+  paperInner: { borderRadius: 14, paddingVertical: 22, paddingHorizontal: 20, backgroundColor: '#FAF5EE' },
+  paperHeader: { alignItems: 'center', borderBottomWidth: 1, borderColor: '#E8DFD1', paddingBottom: 14, marginBottom: 14 },
+  paperSub: { fontSize: 11, color: '#9E8D7C', letterSpacing: 2, fontWeight: '500' },
+  paperLuck: { fontSize: 26, fontWeight: '700', color: HEISEI.colors.ink, marginVertical: 6, letterSpacing: 4 },
+  paperTag: { backgroundColor: '#EFE8DC', paddingVertical: 4, paddingHorizontal: 14, borderRadius: 12 },
+  paperTagTxt: { color: HEISEI.colors.textMuted, fontSize: 12, fontWeight: '500' },
+  sheetOverlay: { flex: 1, backgroundColor: 'rgba(62, 50, 40, 0.32)', justifyContent: 'flex-end' },
+  quickSheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 30 },
+  grabberArea: { paddingTop: 10, paddingBottom: 10 },
+  grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#DFD4C4', alignSelf: 'center' },
+  centerCard: { width: '100%', maxWidth: 380, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 24, ...HEISEI.shadow },
+  modalTitle: { fontSize: 19, color: HEISEI.colors.text, fontWeight: '600' },
+  closeBtn: { paddingVertical: 6, paddingHorizontal: 10 },
+  tamaWrap: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, marginBottom: 14 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  title: { fontSize: 16, color: HEISEI.colors.text, fontWeight: '600' },
+  sub: { fontSize: 13, color: HEISEI.colors.textMuted, fontWeight: '400' },
+  expTxt: { fontSize: 13, color: HEISEI.colors.textMuted, fontWeight: '500' },
+  barTrack: { height: 6, backgroundColor: '#EDE5D8', borderRadius: 3, overflow: 'hidden', marginTop: 10 },
+  barFill: { height: '100%', backgroundColor: HEISEI.colors.ink, borderRadius: 3 }
 });

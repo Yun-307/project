@@ -1,110 +1,247 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { HEISEI, PX } from '../theme';
-import { CandyButton, PixelStepFrame } from './HeiseiUI';
+import { HEISEI } from '../theme';
 
-const GUIDE_STEPS = [
+type Step = {
+  step: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  body: string;
+  tagline?: string;
+};
+
+const STEPS: Step[] = [
   {
-    badge: 'STEP 01',
-    icon: 'sparkles' as const,
-    bg: HEISEI.colors.yellow,
+    step: 'STEP 01',
+    icon: 'sparkles-outline',
     title: '歡迎來到 NOVERDUE',
-    desc: '專為美妝控打造的平成復古化妝櫃！幫你管理手邊每一件彩妝與保養品的效期，再也不怕過期浪費。'
+    body: '專屬於你的化妝櫃管理空間！無論是彩妝或保養品，都能在這裡整理歸檔、追蹤效期，隨時掌握每件單品的狀態。',
+    tagline: '讓每一份喜愛，都不被時間遺忘。',
   },
   {
-    badge: 'STEP 02',
-    icon: 'add-circle' as const,
-    bg: HEISEI.colors.melon,
-    title: '一鍵建檔與效期提醒',
-    desc: '點擊右上角「+」即可拍照記錄品牌、色調與收納區域。系統會自動幫你盯緊 30 天內即將到期的單品。'
+    step: 'STEP 02',
+    icon: 'calendar-outline',
+    title: '一鍵建檔，效期不漏接',
+    body: '點擊右上角「＋」快速新增單品，記錄品牌、色調、收納分區與日曆效期。系統會自動提醒 30 天內即將到期的產品，讓你安心用到最後一刻！',
   },
   {
-    badge: 'STEP 03',
-    icon: 'egg' as const,
-    bg: HEISEI.colors.pink,
-    title: '每日妝容籤與精靈養成',
-    desc: '每天簽到餵養小兔精靈、收集空瓶成就徽章！出門前還能搖一搖「妝容籤」，直接從化妝包欽點今日配色。'
+    step: 'STEP 03',
+    icon: 'ribbon-outline',
+    title: '靈籤推薦與小兔養成',
+    body: '每天簽到陪伴小兔精靈升級、解鎖成就徽章！出門前沒有靈感嗎？來抽一支「靈籤」吧！依據當天的天氣與場合，為你推薦最適合的妝容與單品。',
   },
   {
-    badge: 'STEP 04',
-    icon: 'chatbubbles' as const,
-    bg: HEISEI.colors.lilac,
+    step: 'STEP 04',
+    icon: 'chatbubbles-outline',
     title: '匿名實測社群牆',
-    desc: '用你的膚質代表身分，與大家分享真實使用心得、避雷或推坑好物！'
-  }
+    body: '以膚質作為專屬標籤，匿名分享真實的用後心得。不論是空瓶愛用品還是踩雷經驗，都能在這裡互相交流，一起找出真正適合自己的蜜糖！',
+  },
 ];
 
-export const OnboardingModal = ({ visible, onDone }: { visible: boolean; onDone: () => void }) => {
-  const [step, setStep] = useState(0);
-  const current = GUIDE_STEPS[step];
-  const isLast = step === GUIDE_STEPS.length - 1;
+export const OnboardingModal = ({
+  visible,
+  onDone,
+}: {
+  visible: boolean;
+  onDone: () => void;
+}) => {
+  const [idx, setIdx] = useState(0);
+  const current = STEPS[idx];
+  const isFirst = idx === 0;
+  const isLast = idx === STEPS.length - 1;
 
   const handleClose = () => {
-    setStep(0);
+    setIdx(0);
     onDone();
+  };
+
+  const handleNext = () => {
+    if (isLast) {
+      handleClose();
+    } else {
+      setIdx((prev) => prev + 1);
+    }
+  };
+
+  const handlePrev = () => {
+    if (!isFirst) setIdx((prev) => prev - 1);
   };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
-      <View style={ob.overlay}>
-        <View style={[ob.cardOuter, HEISEI.shadow]}>
-          <View style={ob.cardInner}>
-            <View style={ob.topRow}>
-              <View style={ob.stepBadge}>
-                <Text style={ob.stepBadgeTxt}>{current.badge}</Text>
-              </View>
-              <Pressable onPress={handleClose} style={ob.skipBtn}>
-                <Text style={ob.skipTxt}>跳過引導</Text>
-              </Pressable>
-            </View>
+      <View style={s.overlay}>
+        {/* 點擊背景空白處關閉 */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
 
-            <View style={[ob.iconCircle, { backgroundColor: current.bg }]}>
-              <Ionicons name={current.icon} size={38} color={HEISEI.colors.text} />
+        <View style={s.card}>
+          {/* 頂部步驟標籤與跳過按鈕 */}
+          <View style={s.topRow}>
+            <View style={s.stepPill}>
+              <Text style={s.stepTxt}>{current.step}</Text>
             </View>
-
-            <Text style={ob.title}>{current.title}</Text>
-            <Text style={ob.desc}>{current.desc}</Text>
-
-            <View style={ob.dotsRow}>
-              {GUIDE_STEPS.map((_, idx) => (
-                <View key={idx} style={[ob.dot, idx === step && ob.dotActive]} />
-              ))}
-            </View>
-
-            <View style={ob.btnRow}>
-              {step > 0 && (
-                <CandyButton tone="cream" label="上一步" style={{ flex: 1 }} onPress={() => setStep(s => s - 1)} />
-              )}
-              <CandyButton
-                tone={isLast ? 'melon' : 'yellow'}
-                label={isLast ? '開始使用' : '下一步'}
-                style={{ flex: 1 }}
-                onPress={() => (isLast ? handleClose() : setStep(s => s + 1))}
-              />
-            </View>
+            <Pressable onPress={handleClose} hitSlop={8}>
+              <Text style={s.skipTxt}>跳過</Text>
+            </Pressable>
           </View>
-          <PixelStepFrame />
+
+          {/* 圖示圓框 */}
+          <View style={s.iconWrap}>
+            <Ionicons name={current.icon} size={34} color={HEISEI.colors.ink} />
+          </View>
+
+          {/* 標題與內文 */}
+          <Text style={s.title}>{current.title}</Text>
+          <Text style={s.body}>{current.body}</Text>
+          {!!current.tagline && (
+            <Text style={s.tagline}>{current.tagline}</Text>
+          )}
+
+          {/* 進度點點 */}
+          <View style={s.dotsRow}>
+            {STEPS.map((_, i) => (
+              <View
+                key={i}
+                style={[s.dot, i === idx && s.dotActive]}
+              />
+            ))}
+          </View>
+
+          {/* 底部按鈕列 */}
+          <View style={s.btnRow}>
+            {!isFirst ? (
+              <Pressable onPress={handlePrev} style={s.btnPrev}>
+                <Text style={s.btnPrevTxt}>上一步</Text>
+              </Pressable>
+            ) : (
+              <View style={{ flex: 1 }} />
+            )}
+            <Pressable onPress={handleNext} style={s.btnNext}>
+              <Text style={s.btnNextTxt}>{isLast ? '開始使用' : '下一步'}</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     </Modal>
   );
 };
 
-const ob = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(46, 98, 115, 0.52)', justifyContent: 'center', alignItems: 'center', padding: 22 },
-  cardOuter: { width: '100%', maxWidth: 360, position: 'relative' },
-  cardInner: { margin: PX, borderRadius: 10, backgroundColor: HEISEI.colors.cream, padding: 22, alignItems: 'center' },
-  topRow: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  stepBadge: { backgroundColor: HEISEI.colors.sky, borderRadius: HEISEI.radius.pill, borderWidth: 1.5, borderColor: HEISEI.colors.border, paddingHorizontal: 11, paddingVertical: 4 },
-  stepBadgeTxt: { fontSize: 11, fontWeight: '800', color: HEISEI.colors.text, letterSpacing: 1 },
-  skipBtn: { paddingVertical: 4, paddingHorizontal: 8 },
-  skipTxt: { fontSize: 12, fontWeight: '700', color: HEISEI.colors.textMuted },
-  iconCircle: { width: 82, height: 82, borderRadius: 41, borderWidth: 3, borderColor: HEISEI.colors.border, alignItems: 'center', justifyContent: 'center', marginBottom: 16, ...HEISEI.shadow },
-  title: { fontSize: 19, fontWeight: '800', color: HEISEI.colors.text, textAlign: 'center', marginBottom: 10 },
-  desc: { fontSize: 13, lineHeight: 21, fontWeight: '600', color: HEISEI.colors.textMuted, textAlign: 'center', minHeight: 66 },
-  dotsRow: { flexDirection: 'row', gap: 7, marginTop: 14, marginBottom: 20 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#D2E4E9' },
-  dotActive: { width: 22, backgroundColor: HEISEI.colors.text },
-  btnRow: { width: '100%', flexDirection: 'row', gap: 10 }
+const s = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(62, 50, 40, 0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 22,
+  },
+  card: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+    ...HEISEI.shadow,
+  },
+  topRow: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  stepPill: {
+    backgroundColor: '#F3ECE2',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  stepTxt: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    color: HEISEI.colors.ink,
+  },
+  skipTxt: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: HEISEI.colors.textMuted,
+  },
+  iconWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: 24,
+    backgroundColor: '#FAF5EE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: HEISEI.colors.text,
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  body: {
+    fontSize: 14,
+    lineHeight: 22,
+    color: HEISEI.colors.textMuted,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  tagline: {
+    fontSize: 13,
+    fontStyle: 'italic',
+    color: HEISEI.colors.ink,
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  dotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 18,
+    marginBottom: 20,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#E5DBD0',
+  },
+  dotActive: {
+    width: 20,
+    backgroundColor: HEISEI.colors.ink,
+  },
+  btnRow: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  btnPrev: {
+    flex: 1,
+    paddingVertical: 13,
+    borderRadius: 14,
+    backgroundColor: '#EFE8DC',
+    alignItems: 'center',
+  },
+  btnPrevTxt: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: HEISEI.colors.text,
+  },
+  btnNext: {
+    flex: 1.4,
+    paddingVertical: 13,
+    borderRadius: 14,
+    backgroundColor: HEISEI.colors.ink,
+    alignItems: 'center',
+  },
+  btnNextTxt: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
 });
